@@ -3,9 +3,9 @@
  const sessionMode=()=>state.encounter.rpgSessionMode||'table-free',tableMode=()=>sessionMode()==='table-free';
  const tableTacticalPayload=q=>Object.fromEntries(['version','combatId','syncEpoch','syncRevision','groupRevision','healthActorId','round','activeParticipantId','session','machine','text','requestId','conditionActors','targets'].filter(k=>q[k]!==undefined).map(k=>[k,q[k]]));
  const tableNativeStart=typeof processStartTurn==='function'?processStartTurn:()=>{},tableNativeEnd=typeof processEndTurn==='function'?processEndTurn:()=>{};
- const ids=['kentaro','samoth','brackmard','rufus','nans','zephyr','kobe'];
- const names={kentaro:'Kentaro',samoth:'Samoth',brackmard:'Brack Mard',rufus:'Rufus',nans:'Nans',zephyr:'Zéphyr',kobe:'Kobe Kozzo'};
- const marks={kentaro:'K',samoth:'S',brackmard:'B',rufus:'R',nans:'N',zephyr:'Z',kobe:'Ko'};
+ const ids=['kentaro','samoth','brackmard','rufus','nans','zephyr','kobe','wonq'];
+ const names={kentaro:'Kentaro',samoth:'Samoth',brackmard:'Brack Mard',rufus:'Rufus',nans:'Nans',zephyr:'Zéphyr',kobe:'Kobe Kozzo',wonq:'Wonq'};
+ const marks={kentaro:'K',samoth:'S',brackmard:'B',rufus:'R',nans:'N',zephyr:'Z',kobe:'Ko',wonq:'W'};
  const savedKey='rpg-connect:mj:v1',bindingsKey='rpg-connect:bindings:v1',fightKey='rpg-connect:fight:v1';
  let bindings={};try{bindings=JSON.parse(localStorage.getItem(bindingsKey)||'{}')}catch{}
  let serverCapabilities=[],socket=null,active=false,connected=false,retry=0,retryTimer=null,room='',players=[],pending=new Map(),decisionCommands=new Map(),decisionTimers=new Map(),recentAttackRolls=new Map(),attackTargets=new Map(),attackTargetTimers=new Map(),attackWatchTimers=new Map(),seenEventIds=new Set(),pendingTurnEnd=null,invites={},lastStates={},selectedTargets={},selectedTargetSets={},fight={phase:'idle',requestId:null,roster:[],rolls:{},validated:{}},sharedHealthTargets=new Set();try{const stored=JSON.parse(localStorage.getItem('encounter-rpg-shared-health-targets')||'[]');if(Array.isArray(stored))sharedHealthTargets=new Set(stored.filter(id=>typeof id==='string'))}catch{}try{const savedFight=JSON.parse(localStorage.getItem(fightKey)||'null');if(savedFight&&['preparation','fight','ended'].includes(savedFight.phase)&&Array.isArray(savedFight.roster)){fight={phase:savedFight.phase,requestId:savedFight.requestId||null,roster:savedFight.roster.filter(id=>ids.includes(id)),rolls:savedFight.rolls&&typeof savedFight.rolls==='object'?savedFight.rolls:{},validated:savedFight.validated&&typeof savedFight.validated==='object'?savedFight.validated:{}}}}catch{} const networkEvents=[];
@@ -36,10 +36,18 @@
  function ensureRoomCode(){let value=roomField.value.trim().toUpperCase();if(!value){value=makeRoomCode();roomField.value=value}return value}
  const inviteString=id=>'RPGCONNECT|'+endpointField.value.trim()+'|'+room+'|'+id+'|'+(invites[id]||'');
  function send(m){if(tableMode()&&m.type==='activity-publish')return false;if(tableMode()&&m.type==='command'){const e=m.event;if(!['state:sync','targets:set','target:clear','message:gm','initiative:request','initiative:retry','turn:grant','turn:close','defense:turn-ended'].includes(e.type))return false;m={...m,event:{...e,payload:tableTacticalPayload(e.payload||{})}};}if(socket?.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify({v:1,...m}));return true}
- const stableIds={kentaro:'cc-kentaro',samoth:'cc-samoth',brackmard:'cc-brackmard',rufus:'cc-rufus',nans:'cc-nans',zephyr:'cc-zephyr',kobe:'cc-kobe'};
- const stableModels={kentaro:'cc-kentaro-model',samoth:'cc-samoth-model',brackmard:'cc-brackmard-model',rufus:'cc-rufus-model',nans:'cc-nans-model',zephyr:'cc-zephyr-model',kobe:'cc-kobe-model'};
+ const stableIds={kentaro:'cc-kentaro',samoth:'cc-samoth',brackmard:'cc-brackmard',rufus:'cc-rufus',nans:'cc-nans',zephyr:'cc-zephyr',kobe:'cc-kobe',wonq:'cc-wonq'};
+ const stableModels={kentaro:'cc-kentaro-model',samoth:'cc-samoth-model',brackmard:'cc-brackmard-model',rufus:'cc-rufus-model',nans:'cc-nans-model',zephyr:'cc-zephyr-model',kobe:'cc-kobe-model',wonq:'pj-wonq'};
  function ensureOnlineParticipant(id){
   let p=state.encounter.participants.find(x=>x.id===bindings[id]||x.id===stableIds[id]);if(p){if(bindings[id]!==p.id){bindings[id]=p.id;localStorage.setItem(bindingsKey,JSON.stringify(bindings));}return p;}
+  // Reuse a manually added fiche when it is already in this encounter.
+  if(id==='wonq'){
+   const existing=state.encounter.participants.filter(x=>['player','ally'].includes(x.kind)&&
+    (x.modelId===stableModels[id]||normalizeName(x.name)===normalizeName(names[id]))&&
+    !Object.values(bindings).includes(x.id));
+   if(existing.length===1)return existing[0];
+   if(existing.length>1){note('Plusieurs fiches Wonq : lie le participant dans RPG Connect.');return null;}
+  }
   const model=state.monsters.find(m=>m.id===stableModels[id]);if(!model||typeof makeParticipant!=='function')return null;
   const knownInitiative=fight.rolls[id]?.final??fight.rolls[id]?.total;p=makeParticipant(model,1,Number.isFinite(knownInitiative)?knownInitiative:0,null);p.id=stableIds[id];p.name=names[id];p.baseName=names[id];p.kind='player';p.modelId=stableModels[id];
   preserveFightPosition(()=>state.encounter.participants.push(p));bindings[id]=p.id;localStorage.setItem(bindingsKey,JSON.stringify(bindings));saveState();render();netlog(names[id]+' ajouté aux participants','ok');return p;
@@ -770,7 +778,10 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
    bindings.kobe=actor.id;localStorage.setItem(bindingsKey,JSON.stringify(bindings));
   }
   const p=participant(id);if(!p)return;
-  p.hp=Math.min(h.current,h.max);p.maxHp=h.max;p.tempHp=h.temp;p.reactionUsed=value.turn?.reaction===false;
+  p.hp=Math.min(h.current,h.max);p.maxHp=h.max;p.tempHp=h.temp;
+  for(const [key,field] of [['action','actionUsed'],['bonus','bonusActionUsed'],['reaction','reactionUsed']]){
+   if(typeof value.turn?.[key]==='boolean')p[field]=!value.turn[key];
+  }
   if(Number.isFinite(value.ac))p.ac=value.ac;
   p.localConcentration=value.concentration?{name:value.blessing?.room===room?'Bénédiction':'Concentration'}:null;
   p.conditions=(value.statuses||[]).map(name=>({id:'rpg-local-'+id+'-'+normalizeName(name),name,origin:'rpg-local',durationType:'indefinite'}));
@@ -786,9 +797,11 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
    const usedInspiration=s?.usedInspiration;
    const inspiration=lastStates.kobe?.inspirations?.findLast(effect=>effect.room===room&&effect.target===cid&&effect.expiresAt>Date.now());
    if(inspiration&&inspiration.id!==usedInspiration&&!enemy)conditions.push({name:'Inspiration bardique · d10',origin:'rpg-table-inspiration',effectKind:'inspiration',sourceCharacterId:'kobe',effectId:inspiration.id,expiresAt:inspiration.expiresAt});
-   const row={id:p.id,kind:p.kind,name:enemy?(target?.name||'Adversaire'):p.name,initiative:Number(p.initiative)||0,activeTurn:fight.phase==='fight'&&p.id===activeParticipant()?.id,companionId:cid,role:enemy?'ennemi':p.kind==='player'?'PJ':'allié',portrait:enemy?'':s?.portrait||'',conditions,...(usedInspiration?{usedInspiration}:{})};
+   const modelImage=typeof modelFor==='function'?modelFor(p)?.image:'';
+   const publicPortrait=enemy?'':s?.portrait||(cid==='wonq'&&modelImage?new URL(modelImage,document.baseURI).href:'');
+   const row={id:p.id,kind:p.kind,name:enemy?(target?.name||'Adversaire'):p.name,initiative:Number(p.initiative)||0,activeTurn:fight.phase==='fight'&&p.id===activeParticipant()?.id,companionId:cid,role:enemy?'ennemi':p.kind==='player'?'PJ':'allié',portrait:publicPortrait,conditions,...(usedInspiration?{usedInspiration}:{})};
    if(enemy){if(p.rpgPublicHealth){row.publicHealth=true;row.health={current:p.hp,max:p.maxHp,temp:p.tempHp||0};}if(p.rpgPublicAc){row.publicAc=true;row.ac=effectiveAc(p);}}
-   else Object.assign(row,{health:{current:p.hp,max:p.maxHp,temp:p.tempHp||0},ac:s?.ac??effectiveAc(p),reaction:s?.turn?.reaction??!p.reactionUsed,concentration:s?.concentration||p.localConcentration?.name||null});return row;
+   else Object.assign(row,{health:{current:p.hp,max:p.maxHp,temp:p.tempHp||0},ac:s?.ac??effectiveAc(p),action:s?.turn?.action??!p.actionUsed,bonus:s?.turn?.bonus??!p.bonusActionUsed,reaction:s?.turn?.reaction??!p.reactionUsed,concentration:s?.concentration||p.localConcentration?.name||null});return row;
   }).sort((a,b)=>b.initiative-a.initiative);
  };
  const tableOnEvent=onEvent;

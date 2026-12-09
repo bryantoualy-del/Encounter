@@ -82,7 +82,7 @@ window.ENCOUNTER_BUILTINS = [
     notes:'PJ niveau 8 de Clifftop. La Faim est un compteur 0–3 : utilise +/− dans l’onglet État plutôt qu’une ressource à dépenser.'
   },
   {
-    id:'pj-wonq', category:'character', source:'Dossier utilisateur',
+    id:'pj-wonq', mainClass:'barde', category:'character', source:'Companion Wonq', image:'assets/portraits/wonq.svg',
     name:'Wonq', subtitle:'Hadozee · Barde 8 · Collège des Esprits', type:'Hadozee · Barde des Esprits', size:'M', cr:'',
     ac:13,hp:59,initiative:3,speed:'9 m · escalade 9 m',
     saves:'FOR −1, DEX +5, CON +2, INT +0, SAG +1, CHA +8',resistances:'',immunities:'',
