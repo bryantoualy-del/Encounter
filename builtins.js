@@ -82,6 +82,33 @@ window.ENCOUNTER_BUILTINS = [
     notes:'PJ niveau 8 de Clifftop. La Faim est un compteur 0–3 : utilise +/− dans l’onglet État plutôt qu’une ressource à dépenser.'
   },
   {
+    id:'pj-foof-houn', mainClass:'magicien', category:'character', source:'Companion Foof Houn', image:'assets/portraits/foof-houn.webp',
+    name:'Foof Houn', subtitle:'Humain · Magicien 8 · École de l’enchantement', type:'Humain · Magicien', size:'M', cr:'',
+    ac:10,hp:42,initiative:0,speed:'9 m',
+    abilities:{FOR:8,DEX:10,CON:12,INT:20,SAG:14,CHA:14},
+    saves:'FOR −1, DEX +0, CON +1, INT +8, SAG +5, CHA +2',
+    saveMods:{FOR:-1,DEX:0,CON:1,INT:8,SAG:5,CHA:2},
+    senses:'Perception passive 12 · Intuition passive 12 · Investigation passive 15',
+    traits:[
+      {name:'Regard hypnotique',detail:'Action, 1,5 m. JdS SAG DD 16. Sur échec : charmé, neutralisé, vitesse 0. Maintien par une action.',kind:'text'},
+      {name:'Télékinésiste',detail:'Action bonus, 9 m. JdS FOR ou échec volontaire ; déplacement de 1,5 m dans l’axe.',kind:'text'},
+      {name:'Restauration arcanique',detail:'Repos court, une fois par jour. Récupère jusqu’à 4 niveaux d’emplacements dépensés.',kind:'text'}
+    ],
+    actions:[
+      {name:'Bâton',detail:'Polyvalent : 1d6 − 1 ou 1d8 − 1 contondants.',kind:'attack',bonus:2,damage:'1d6-1',damageType:'contondants'},
+      {name:'Trait de feu',detail:'Attaque de sort à distance, 36 m.',kind:'attack',bonus:8,damage:'2d10',damageType:'feu'},
+      {name:'Piqûre mentale',detail:'JdS INT DD 16. Échec : 2d6 psychiques et −1d4 au prochain JdS avant la fin du prochain tour de Foof.',kind:'save',dc:16,save:'INT',damage:'2d6',damageType:'psychiques'},
+      {name:'Boule de feu',detail:'JdS DEX DD 16, moitié sur réussite.',kind:'save',dc:16,save:'DEX',damage:'8d6',damageType:'feu'}
+    ],
+    reactions:[
+      {name:'Charme instinctif',detail:'Avant de connaître le résultat d’une attaque à 9 m : JdS SAG DD 16, redirection si une autre cible est à portée.',kind:'text'},
+      {name:'Bouclier',detail:'+5 CA jusqu’au début du prochain tour, Projectile magique bloqué.',kind:'text'},
+      {name:'Contresort',detail:'Interrompt une incantation à 18 m. À niveau insuffisant : test d’INT DD 10 + niveau du sort.',kind:'text'}
+    ],
+    legendaryActions:[], legendaryMax:0, phases:[], resources:[],
+    notes:'Personnage synchronisé en Table Libre V5. Foof gère ses jets et emplacements dans son Companion.'
+  },
+  {
     id:'pj-wonq', mainClass:'barde', category:'character', source:'Companion Wonq', image:'assets/portraits/wonq.svg',
     name:'Wonq', subtitle:'Hadozee · Barde 8 · Collège des Esprits', type:'Hadozee · Barde des Esprits', size:'M', cr:'',
     ac:13,hp:59,initiative:3,speed:'9 m · escalade 9 m',
