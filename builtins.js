@@ -82,6 +82,22 @@ window.ENCOUNTER_BUILTINS = [
     notes:'PJ niveau 8 de Clifftop. La Faim est un compteur 0–3 : utilise +/− dans l’onglet État plutôt qu’une ressource à dépenser.'
   },
   {
+    id:'pj-igor', mainClass:'guerrier', category:'character', source:'Companion Igor', image:'assets/portraits/igor.webp',
+    name:'Igor Dragan', subtitle:'Humain · Guerrier 8 · Maître de guerre', type:'Humain · Guerrier', size:'M', cr:'',
+    ac:22,hp:76,initiative:0,speed:'9 m',
+    abilities:{FOR:20,DEX:10,CON:16,INT:8,SAG:10,CHA:14},
+    saves:'FOR +8, DEX +0, CON +6, INT −1, SAG +0, CHA +2',
+    saveMods:{FOR:8,DEX:0,CON:6,INT:-1,SAG:0,CHA:2},
+    resistances:'froid',senses:'Perception passive 13 · Intuition passive 13 · Investigation passive 9',
+    traits:[
+      {name:'Attaque supplémentaire',detail:'Deux attaques par action Attaquer.',kind:'text'},
+      {name:'Lame de Faucongris',detail:'Avantage à l’initiative quand Igor porte la lame hors de l’Arsenal.',kind:'text'},
+      {name:'Écu de Faucongris',detail:'CA 22 avec l’écu, CA 19 sans l’écu.',kind:'text'}
+    ],
+    actions:[], reactions:[], legendaryActions:[], legendaryMax:0, phases:[], resources:[],
+    notes:'En Table Libre, Igor gère ses attaques, ses dégâts et ses ressources dans son Companion.'
+  },
+  {
     id:'pj-foof-houn', mainClass:'magicien', category:'character', source:'Companion Foof Houn', image:'assets/portraits/foof-houn.webp',
     name:'Foof Houn', subtitle:'Humain · Magicien 8 · École de l’enchantement', type:'Humain · Magicien', size:'M', cr:'',
     ac:10,hp:42,initiative:0,speed:'9 m',
