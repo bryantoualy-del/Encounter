@@ -215,7 +215,7 @@
  }
  function rollbackAction(actionId,characterId){return window.EncounterJournal?.request(actionId)||false}
  const saveAuthority=window.createRPGSaveAuthority({
-  scope:(item,fn)=>window.EncounterJournal?EncounterJournal.run({actor:item.characterId,title:item.event.payload?.source||'JdS',kind:'save:request',remoteOrigin:true,unsupported:item.event.payload?.undoCertified?undefined:'La consommation locale de cette capacité ne dispose pas encore d’une restauration certifiée.'},fn,item.actionId):fn(),target:id=>state.encounter.participants.find(p=>p.id===id&&p.hp>0&&!(typeof isLair==='function'&&isLair(p))),label:targetLabel,model:p=>modelFor(p),mechanics:p=>conditionMechanics(conditionPayload(p)),penalty:(p,kind)=>globalThis.EncounterConditionRolls.penalty(p.conditions,kind,rollDie),name:id=>names[id],normalize:normalizeName,participantId:id=>bindings[id],send:(id,type,payload)=>{if(type==='save:result'&&!payload.error){requestHornSave(id,payload);nansEffects.saveResult(id,payload);brackEffects.saveResult(id,payload);}if(type==='save:result'&&payload.dead&&!payload.error){for(const cid of Object.keys(selectedTargets)){if(selectedTargets[cid]===payload.targetId)selectedTargets[cid]=null;if(Array.isArray(selectedTargetSets[cid]))selectedTargetSets[cid]=selectedTargetSets[cid].filter(x=>x!==payload.targetId)}if(typeof showActionPopup==='function')showActionPopup(payload.targetName+' éliminée','CIBLE ÉLIMINÉE');persistRuntime()}return command(id,type,payload)},resetCombat:resetRpgFight,ledger:()=>state.encounter.rpgSaveResults||(state.encounter.rpgSaveResults={}),roll:()=>Number(rollD20().roll),immune:(p,name)=>conditionImmune(p,name),addCondition:(id,data)=>addConditionMany([id],data),damage:(...args)=>applyDamageDirect(...args),beginAction:beginActionTransaction,icon:p=>{const m=typeof modelFor==='function'?modelFor(p):null;return m&&globalThis.ENCOUNTER_CREATURE_ICONS?.iconPath?globalThis.ENCOUNTER_CREATURE_ICONS.iconPath(m,!!p.bossOverride):''},persist:()=>{saveState();persistRuntime()},refresh:()=>{render();broadcastTargets();renderPanel()},log:text=>netlog(text,'action')
+  scope:(item,fn)=>window.EncounterJournal?EncounterJournal.run({actor:item.characterId,title:item.event.payload?.source||'JdS',kind:'save:request',remoteOrigin:!item.event.payload?.spellIntent,unsupported:item.event.payload?.undoCertified||item.event.payload?.spellIntent?undefined:'La consommation locale de cette capacité ne dispose pas encore d’une restauration certifiée.'},fn,item.actionId):fn(),target:id=>state.encounter.participants.find(p=>p.id===id&&p.hp>0&&!(typeof isLair==='function'&&isLair(p))),label:targetLabel,model:p=>modelFor(p),mechanics:p=>conditionMechanics(conditionPayload(p)),penalty:(p,kind)=>globalThis.EncounterConditionRolls.penalty(p.conditions,kind,rollDie),name:id=>names[id],normalize:normalizeName,participantId:id=>bindings[id],send:(id,type,payload)=>{if(type==='save:result'&&!payload.error){requestHornSave(id,payload);nansEffects.saveResult(id,payload);brackEffects.saveResult(id,payload);}if(type==='save:result'&&payload.dead&&!payload.error){for(const cid of Object.keys(selectedTargets)){if(selectedTargets[cid]===payload.targetId)selectedTargets[cid]=null;if(Array.isArray(selectedTargetSets[cid]))selectedTargetSets[cid]=selectedTargetSets[cid].filter(x=>x!==payload.targetId)}if(typeof showActionPopup==='function')showActionPopup(payload.targetName+' éliminée','CIBLE ÉLIMINÉE');persistRuntime()}return command(id,type,payload)},resetCombat:resetRpgFight,ledger:()=>state.encounter.rpgSaveResults||(state.encounter.rpgSaveResults={}),roll:()=>Number(rollD20().roll),immune:(p,name)=>conditionImmune(p,name),addCondition:(id,data)=>addConditionMany([id],data),damage:(...args)=>applyDamageDirect(...args),beginAction:beginActionTransaction,icon:p=>{const m=typeof modelFor==='function'?modelFor(p):null;return m&&globalThis.ENCOUNTER_CREATURE_ICONS?.iconPath?globalThis.ENCOUNTER_CREATURE_ICONS.iconPath(m,!!p.bossOverride):''},persist:()=>{saveState();persistRuntime()},refresh:()=>{render();broadcastTargets();renderPanel()},log:text=>netlog(text,'action')
  });
  if(restoredRuntime?.saves)saveAuthority.restore(restoredRuntime.saves);
 
@@ -816,8 +816,43 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
  document.body.append(spellIntentDialog);
  dlg.querySelector('.modal-head').after(spellIntentButton);
  const spellIntentLedger=()=>state.encounter.rpgSpellIntents??={};
+ function resolveDirectSpellIntent(id,q,assignments){
+  if(q.status||!tableMode()||q.combatId!==fight.requestId||fight.phase!=='fight')return false;
+  const targets=assignments.map(({targetId,attack})=>({target:targetParticipant(targetId,'any'),attack}));
+  if(!targets.length||targets.some(({target})=>!target||controllerFor(target)))return false;
+  if(q.kind==='attack'&&targets.some(({target})=>!Number.isFinite(effectiveAc(target))))return false;
+  const apply=()=>{
+   q.status='resolved';
+   q.results=targets.map(({target,attack})=>{
+    if(attack){
+     const ac=effectiveAc(target);
+     const hit=attack.natural!==1&&(attack.natural===20||attack.total>=ac);
+     const amount=hit?applyDamageDirect(target,attack.damage,attack.damageType,{triggered:true,source:q.spell}).amount:0;
+     return {targetId:target.id,attackId:attack.id,ac,hit,amount};
+    }
+    let amount;
+    if(q.effect==='damage')amount=applyDamageDirect(target,q.amount,q.damageType,{triggered:true,source:q.spell}).amount;
+    else if(q.effect==='heal')amount=applyHealDirect(target,q.amount);
+    else{
+     const before=target.tempHp||0;
+     target.tempHp=Math.max(before,q.amount);
+     amount=target.tempHp-before;
+    }
+    return {targetId:target.id,amount};
+   });
+   log(names[q.characterId]+' · '+q.spell+' · '+q.results.map(result=>{
+    const target=state.encounter.participants.find(p=>p.id===result.targetId);
+    return targetLabel(target)+(result.attackId?(result.hit?' · touché':' · raté'):'')+' · '+result.amount;
+   }).join(' / '));
+   saveState();persistRuntime();render();broadcastTargets();
+   return true;
+  };
+  return window.EncounterJournal
+   ? EncounterJournal.run({actor:q.characterId,title:q.spell,kind:'spell:intent'},apply,id)
+   : apply();
+ }
  function renderSpellIntents(){
-  const pending=Object.entries(spellIntentLedger()).filter(([,q])=>q.combatId===fight.requestId&&!q.status);
+  const pending=Object.entries(spellIntentLedger()).filter(([,q])=>q.combatId===fight.requestId&&q.status!=='cancelled');
   spellIntentButton.hidden=!tableMode()||fight.phase!=='fight'||pending.length===0;
   if(!spellIntentDialog.open)return;
   spellIntentDialog.replaceChildren();
@@ -829,6 +864,17 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
    const title=document.createElement('h3');
    title.textContent=names[q.characterId]+' · '+q.spell;
    section.append(title);
+   if(q.status){
+    const undo=document.createElement('button');
+    undo.type='button';undo.textContent='Corriger les effets appliqués';
+    undo.onclick=()=>{
+     spellIntentDialog.close();
+     EncounterJournal.request(id);
+    };
+    section.append(undo);
+    spellIntentDialog.append(section);
+    continue;
+   }
    const dismiss=document.createElement('button');
    dismiss.type='button';dismiss.textContent='Annuler avant résolution';
    dismiss.onclick=()=>{
@@ -859,7 +905,7 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
       .filter(id=>{const target=targetParticipant(id,'any');return target&&!controllerFor(target)});
      if(!selected.length){legend.textContent='Sélectionne au moins une cible';return}
      if(saveAuthority.enqueue(q.characterId,{id,payload:{
-      targets:selected,actionId:id,saveId:id,source:q.spell,ability:q.ability,dc:q.dc,
+      targets:selected,actionId:id,saveId:id,source:q.spell,ability:q.ability,dc:q.dc,spellIntent:true,
       components:[{amount:q.failure,type:q.damageType,successAmount:q.success}]
      }})){
       q.status='queued';
@@ -868,7 +914,31 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
     };
     section.append(targets,resolve);
    }
-   if(q.kind!=='save'){
+   if(q.kind==='attack'||q.kind==='automatic'){
+    const eligible=state.encounter.participants.filter(p=>targetParticipant(p.id,'any')&&!controllerFor(p));
+    const error=document.createElement('p');error.setAttribute('role','status');
+    const choices=(q.kind==='attack'?q.attacks:[null]).map(attack=>{
+     const label=document.createElement('label');
+     label.textContent=attack?('Attaque · '+attack.total+' · '+attack.damage+' '+attack.damageType+' '):(q.effect+' · '+q.amount+' ');
+     const select=document.createElement('select');
+     select.append(new Option('Choisir une cible',''));
+     for(const target of eligible)select.append(new Option(targetLabel(target),target.id));
+     label.append(select);
+     section.append(label,document.createElement('br'));
+     return {attack,select};
+    });
+    const resolve=document.createElement('button');
+    resolve.type='button';resolve.textContent='Appliquer';
+    resolve.onclick=()=>{
+     if(!resolveDirectSpellIntent(id,q,choices.map(({attack,select})=>({attack,targetId:select.value})))){
+      error.textContent='Vérifie les cibles et leur CA.';
+      return;
+     }
+     renderSpellIntents();
+    };
+    section.append(resolve,error);
+   }
+   if(q.kind==='pool'){
     const information=document.createElement('p');
     information.textContent='Déclaration journalisée. Résolution manuelle dans Encounter.';
     section.append(information);
