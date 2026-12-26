@@ -829,6 +829,14 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
    const title=document.createElement('h3');
    title.textContent=names[q.characterId]+' · '+q.spell;
    section.append(title);
+   const dismiss=document.createElement('button');
+   dismiss.type='button';dismiss.textContent='Annuler avant résolution';
+   dismiss.onclick=()=>{
+    if(q.status||!tableMode()||q.combatId!==fight.requestId)return;
+    q.status='cancelled';
+    log(names[q.characterId]+' · '+q.spell+' · déclaration annulée avant résolution');
+    saveState();persistRuntime();renderSpellIntents();
+   };
    if(q.kind==='save'){
     const summary=document.createElement('p');
     summary.textContent=q.ability+' DD '+q.dc+' · '+q.failure+' / '+q.success+' '+q.damageType;
@@ -860,6 +868,12 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
     };
     section.append(targets,resolve);
    }
+   if(q.kind!=='save'){
+    const information=document.createElement('p');
+    information.textContent='Déclaration journalisée. Résolution manuelle dans Encounter.';
+    section.append(information);
+   }
+   section.append(dismiss);
    spellIntentDialog.append(section);
   }
  }
