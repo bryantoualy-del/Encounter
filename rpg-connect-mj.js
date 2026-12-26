@@ -265,7 +265,7 @@
  let protocolError='';const requiredCapabilities=['collective-activity-v4','manual-corrections-v4','hybrid-resolution-v4','event-receipts','initiative-ack','attack-id-ledger','authoritative-save-v1','state-revisions','condition-revisions','player-save-requests-v1'];
  function connect(){protocolError='';let url;try{ensureRoomCode();url=endpoint();if(keyField.value.trim().length<24)throw Error('Clé MJ manquante ou trop courte.')}catch(error){note(error.message);return}
   active=true;localStorage.setItem(savedKey+':autojoin','1');clearTimeout(retryTimer);const old=socket;if(old&&old.readyState<2)old.close();const current=new WebSocket(url);socket=current;status.textContent='Connexion…';
-  current.onopen=()=>{if(socket===current){send({type:'hello',protocolVersion:1,requiredCapabilities,clientCapabilities:[...requiredCapabilities,'table-free-v5'],role:'gm',sessionMode:sessionMode(),room:roomField.value.trim(),key:keyField.value.trim()})}};
+  current.onopen=()=>{if(socket===current){send({type:'hello',protocolVersion:1,requiredCapabilities,clientCapabilities:[...requiredCapabilities,'table-free-v5','spell-intent-preview-v1'],role:'gm',sessionMode:sessionMode(),room:roomField.value.trim(),key:keyField.value.trim()})}};
   current.onmessage=e=>{if(socket!==current)return;let m;try{m=JSON.parse(e.data)}catch{return}
    if(m.type==='session-mode'){acceptSessionMode(m.payload||{});return;}
    if(m.type==='activity'){if(window.EncounterCollective)window.EncounterCollective.receive(m.payload);else{window.__RPGActivityInbox??={entries:[]};window.__RPGActivityInbox.entries.push(m.payload);}return}if(m.type==='activity-sync'){if(window.EncounterCollective){window.EncounterCollective.setRoom(m.room);window.EncounterCollective.sync(m.payload||{});}else window.__RPGActivityInbox={room:m.room,entries:[...(m.payload?.entries||[]),...(window.__RPGActivityInbox?.entries||[])]};return}if(m.type==='activity-ack'){window.EncounterCollective?.ack(m.payload);return}
@@ -809,6 +809,19 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
  const tableOnEvent=onEvent;
  onEvent=event=>{
   if(!tableMode())return tableOnEvent(event);
+  if(event?.type==='spell:intent'){
+   const q=event.payload;
+   if(!q||q.combatId!==fight.requestId||fight.phase!=='fight'||!ids.includes(event.characterId))return;
+   const ledger=state.encounter.rpgSpellIntents??={};
+   if(Object.hasOwn(ledger,event.id))return;
+   const summary=q.kind==='save'
+    ?`JdS ${q.ability} DD ${q.dc} · Échec ${q.failure} · Réussite ${q.success} · ${q.damageType}`
+    :`Réserve ${q.amount} PV · ${q.duration}`;
+   ledger[event.id]={...q,characterId:event.characterId};
+   const line=`${names[event.characterId]} · ${q.spell} N${q.level} · ${summary} · ${q.notes}`;
+   log(line);saveState();render();netlog(line,'info');
+   return;
+  }
   if(event?.type==='initiative:rolled')return resolutionEvent(event);
   if(event?.type==='turn:end-request'){
    const current=activeParticipant(),q=event.payload||{};
