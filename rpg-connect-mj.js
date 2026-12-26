@@ -806,20 +806,82 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
    else Object.assign(row,{health:{current:p.hp,max:p.maxHp,temp:p.tempHp||0},ac:s?.ac??effectiveAc(p),action:s?.turn?.action??!p.actionUsed,bonus:s?.turn?.bonus??!p.bonusActionUsed,reaction:s?.turn?.reaction??!p.reactionUsed,concentration:s?.concentration||p.localConcentration?.name||null});return row;
   }).sort((a,b)=>b.initiative-a.initiative);
  };
+ const spellIntentButton=document.createElement('button');
+ spellIntentButton.type='button';
+ spellIntentButton.textContent='Incantations';
+ spellIntentButton.hidden=true;
+ const spellIntentDialog=document.createElement('dialog');
+ spellIntentDialog.setAttribute('aria-label','Incantations reçues');
+ spellIntentDialog.className='modal rpg-mj-dialog';
+ document.body.append(spellIntentDialog);
+ dlg.querySelector('.modal-head').after(spellIntentButton);
+ const spellIntentLedger=()=>state.encounter.rpgSpellIntents??={};
+ function renderSpellIntents(){
+  const pending=Object.entries(spellIntentLedger()).filter(([,q])=>q.combatId===fight.requestId&&!q.status);
+  spellIntentButton.hidden=!tableMode()||fight.phase!=='fight'||pending.length===0;
+  if(!spellIntentDialog.open)return;
+  spellIntentDialog.replaceChildren();
+  const close=document.createElement('button');
+  close.type='button';close.textContent='Fermer';close.onclick=()=>spellIntentDialog.close();
+  spellIntentDialog.append(close);
+  for(const [id,q] of pending){
+   const section=document.createElement('section');
+   const title=document.createElement('h3');
+   title.textContent=names[q.characterId]+' · '+q.spell;
+   section.append(title);
+   if(q.kind==='save'){
+    const summary=document.createElement('p');
+    summary.textContent=q.ability+' DD '+q.dc+' · '+q.failure+' / '+q.success+' '+q.damageType;
+    section.append(summary);
+    const targets=document.createElement('fieldset');
+    const legend=document.createElement('legend');legend.textContent='Cibles gérées par le MJ';
+    targets.append(legend);
+    for(const target of state.encounter.participants.filter(p=>targetParticipant(p.id,'any')&&!controllerFor(p))){
+     const label=document.createElement('label');
+     const checkbox=document.createElement('input');
+     checkbox.type='checkbox';checkbox.value=target.id;
+     label.append(checkbox,document.createTextNode(targetLabel(target)));
+     targets.append(label,document.createElement('br'));
+    }
+    const resolve=document.createElement('button');
+    resolve.type='button';resolve.textContent='Résoudre les sauvegardes';
+    resolve.onclick=()=>{
+     if(q.status||!tableMode()||q.combatId!==fight.requestId||fight.phase!=='fight')return;
+     const selected=[...targets.querySelectorAll('input:checked')].map(x=>x.value)
+      .filter(id=>{const target=targetParticipant(id,'any');return target&&!controllerFor(target)});
+     if(!selected.length){legend.textContent='Sélectionne au moins une cible';return}
+     if(saveAuthority.enqueue(q.characterId,{id,payload:{
+      targets:selected,actionId:id,saveId:id,source:q.spell,ability:q.ability,dc:q.dc,
+      components:[{amount:q.failure,type:q.damageType,successAmount:q.success}]
+     }})){
+      q.status='queued';
+      saveState();persistRuntime();spellIntentDialog.close();renderSpellIntents();
+     }
+    };
+    section.append(targets,resolve);
+   }
+   spellIntentDialog.append(section);
+  }
+ }
+ spellIntentButton.onclick=()=>{spellIntentDialog.showModal();renderSpellIntents()};
+ const renderPanelBeforeSpells=renderPanel;
+ renderPanel=function(){renderPanelBeforeSpells();if(!spellIntentDialog.open)renderSpellIntents()};
  const tableOnEvent=onEvent;
  onEvent=event=>{
   if(!tableMode())return tableOnEvent(event);
   if(event?.type==='spell:intent'){
    const q=event.payload;
    if(!q||q.combatId!==fight.requestId||fight.phase!=='fight'||!ids.includes(event.characterId))return;
-   const ledger=state.encounter.rpgSpellIntents??={};
+   const ledger=spellIntentLedger();
    if(Object.hasOwn(ledger,event.id))return;
    const summary=q.kind==='save'
     ?`JdS ${q.ability} DD ${q.dc} · Échec ${q.failure} · Réussite ${q.success} · ${q.damageType}`
-    :`Réserve ${q.amount} PV · ${q.duration}`;
+    :q.kind==='pool'?`Réserve ${q.amount} PV · ${q.duration}`
+    :q.kind==='attack'?`${q.attacks.length} attaque(s)`
+    :`${q.effect} · ${q.amount}`;
    ledger[event.id]={...q,characterId:event.characterId};
    const line=`${names[event.characterId]} · ${q.spell} N${q.level} · ${summary} · ${q.notes}`;
-   log(line);saveState();render();netlog(line,'info');
+   log(line);saveState();render();netlog(line,'info');renderSpellIntents();
    return;
   }
   if(event?.type==='initiative:rolled')return resolutionEvent(event);
