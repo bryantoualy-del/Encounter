@@ -84,13 +84,26 @@ try{
  await heal.getByRole('button',{name:'Appliquer',exact:true}).tap();
  assert.equal(await hp(),42);
  assert.equal(await cast.count(),1);
- await heal.getByRole('button',{name:'Corriger les effets appliqués'}).tap();
+ const save={id:crypto.randomUUID(),type:'spell:intent',characterId,payload:{...base,spell:'Sauvegarde de recette',kind:'save',ability:'DEX',dc:15,failure:19,success:9,damageType:'feu'}};
+ transmit(save);
+ const saveCast=dialog.locator('section').filter({hasText:'Sauvegarde de recette'});
+ await saveCast.getByRole('checkbox',{name:'Cible de recette'}).tap();
+ await saveCast.getByRole('button',{name:'Résoudre les sauvegardes'}).tap();
+ const saveDialog=page.locator('#rpgSavePopup');
+ await saveDialog.locator('[data-save-die]').fill('20');
+ const modifier=saveDialog.locator('[data-save-mod]');
+ if(await modifier.count())await modifier.fill('0');
+ await saveDialog.locator('[data-save-manual]').tap();
+ assert.equal(await hp(),33);
+ await button.tap();
+
+ await saveCast.getByRole('button',{name:'Corriger les effets appliqués'}).tap();
  await page.locator('#mjUndoConfirm [data-confirm-undo]').tap();
- await page.waitForFunction(()=>state.encounter.participants.find(p=>p.id==='target').hp===36);
+ await page.waitForFunction(()=>state.encounter.participants.find(p=>p.id==='target').hp===42);
  await page.reload({waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>window.__encounterBootReady&&state.encounter.participants.find(p=>p.id==='target')?.hp===36);
+ await page.waitForFunction(()=>window.__encounterBootReady&&state.encounter.participants.find(p=>p.id==='target')?.hp===42);
  assert.deepEqual(errors,[]);
- console.log('PASS · WebSocket réel · attaque multiple, 1 naturel, critique, rejeu, soin, correction, rechargement et sélection à 1180 × 820');
+ console.log('PASS · WebSocket réel · attaque multiple, 1 naturel, critique, rejeu, soin, demi-dégâts, correction, rechargement et sélection à 1180 × 820');
 }catch(error){console.error(error);throw error}finally{
  player?.terminate();
  await browser?.close();
