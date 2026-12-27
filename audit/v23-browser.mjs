@@ -27,7 +27,7 @@ try{
    else CompanionResultFocus.showStructured({eventId:'v23-mixed',title:'Attaque mixte',damages:parts});
   },app);
   const result=page.locator(app==='Encounter'?'#actionPopup':'#companion-result-focus');await result.waitFor({state:'visible'});
-  await page.waitForFunction(()=>[...document.querySelectorAll('.rpg-damage-icon')].length>=5&&[...document.querySelectorAll('.rpg-damage-icon')].every(i=>i.complete&&i.naturalWidth===256));
+  await page.waitForFunction(()=>[...document.querySelectorAll('.rpg-damage-icon')].length>=5&&[...document.querySelectorAll('.rpg-damage-icon')].every(i=>i.complete&&i.naturalWidth===(i.src.endsWith('_64.png')?64:256)&&i.naturalHeight===i.naturalWidth));
   const rendered=await result.locator('.rpg-damage-icon').evaluateAll(xs=>xs.map(i=>({src:i.getAttribute('src'),width:i.getBoundingClientRect().width,text:i.parentElement.textContent})));
   assert.equal(rendered.length,5);for(let i=0;i<5;i++){assert.equal(rendered[i].width,28);assert.match(rendered[i].text,new RegExp(String([12,8,7,6,5][i])));}
   await page.screenshot({path:out+'/'+app+'-mixed.png'});
@@ -36,7 +36,7 @@ try{
   }
   // Real image loads at both required sizes, on both backgrounds, all 13 types.
   await page.evaluate(types=>{const grid=document.createElement('section');grid.id='v23-proof';grid.style='position:fixed;inset:0;z-index:999999;background:#151419;padding:24px;display:grid;grid-template-columns:repeat(13,1fr);gap:6px;align-content:start';for(const bg of ['#151419','#f3eee4'])for(const t of types){const cell=document.createElement('div');cell.style='background:'+bg+';padding:8px;color:#888';for(const size of [24,32])cell.append(RPGVisualTypes.damageIcon(t.id,size));cell.append(document.createTextNode(t.name_fr));grid.append(cell)}document.body.append(grid)},types);
-  await page.waitForFunction(()=>[...document.querySelectorAll('#v23-proof img')].every(i=>i.complete&&i.naturalWidth===256));
+  await page.waitForFunction(()=>[...document.querySelectorAll('#v23-proof img')].every(i=>i.complete&&i.naturalWidth===(i.src.endsWith('_64.png')?64:256)&&i.naturalHeight===i.naturalWidth));
   await page.screenshot({path:out+'/'+app+'-13-types.png'});
   assert.deepEqual(errors,[],app+' uncaught errors');report.push({app,types:13,mixed:rendered,errors});await context.close();
  }
