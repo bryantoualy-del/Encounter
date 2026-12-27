@@ -3,9 +3,9 @@
  const sessionMode=()=>state.encounter.rpgSessionMode||'table-free',tableMode=()=>sessionMode()==='table-free';
  const tableTacticalPayload=q=>Object.fromEntries(['version','combatId','syncEpoch','syncRevision','groupRevision','healthActorId','round','activeParticipantId','session','machine','text','requestId','conditionActors','targets'].filter(k=>q[k]!==undefined).map(k=>[k,q[k]]));
  const tableNativeStart=typeof processStartTurn==='function'?processStartTurn:()=>{},tableNativeEnd=typeof processEndTurn==='function'?processEndTurn:()=>{};
- const ids=['kentaro','samoth','brackmard','rufus','nans','zephyr','kobe'];
- const names={kentaro:'Kentaro',samoth:'Samoth',brackmard:'Brack Mard',rufus:'Rufus',nans:'Nans',zephyr:'Zéphyr',kobe:'Kobe Kozzo'};
- const marks={kentaro:'K',samoth:'S',brackmard:'B',rufus:'R',nans:'N',zephyr:'Z',kobe:'Ko'};
+ const ids=['kentaro','samoth','brackmard','rufus','nans','zephyr','kobe','wonq','foof-houn','igor'];
+ const names={kentaro:'Kentaro',samoth:'Samoth',brackmard:'Brack Mard',rufus:'Rufus',nans:'Nans',zephyr:'Zéphyr',kobe:'Kobe Kozzo',wonq:'Wonq','foof-houn':'Foof Houn',igor:'Igor Dragan'};
+ const marks={kentaro:'K',samoth:'S',brackmard:'B',rufus:'R',nans:'N',zephyr:'Z',kobe:'Ko',wonq:'W','foof-houn':'FH',igor:'ID'};
  const savedKey='rpg-connect:mj:v1',bindingsKey='rpg-connect:bindings:v1',fightKey='rpg-connect:fight:v1';
  let bindings={};try{bindings=JSON.parse(localStorage.getItem(bindingsKey)||'{}')}catch{}
  let serverCapabilities=[],socket=null,active=false,connected=false,retry=0,retryTimer=null,room='',players=[],pending=new Map(),decisionCommands=new Map(),decisionTimers=new Map(),recentAttackRolls=new Map(),attackTargets=new Map(),attackTargetTimers=new Map(),attackWatchTimers=new Map(),seenEventIds=new Set(),pendingTurnEnd=null,invites={},lastStates={},selectedTargets={},selectedTargetSets={},fight={phase:'idle',requestId:null,roster:[],rolls:{},validated:{}},sharedHealthTargets=new Set();try{const stored=JSON.parse(localStorage.getItem('encounter-rpg-shared-health-targets')||'[]');if(Array.isArray(stored))sharedHealthTargets=new Set(stored.filter(id=>typeof id==='string'))}catch{}try{const savedFight=JSON.parse(localStorage.getItem(fightKey)||'null');if(savedFight&&['preparation','fight','ended'].includes(savedFight.phase)&&Array.isArray(savedFight.roster)){fight={phase:savedFight.phase,requestId:savedFight.requestId||null,roster:savedFight.roster.filter(id=>ids.includes(id)),rolls:savedFight.rolls&&typeof savedFight.rolls==='object'?savedFight.rolls:{},validated:savedFight.validated&&typeof savedFight.validated==='object'?savedFight.validated:{}}}}catch{} const networkEvents=[];
@@ -36,10 +36,18 @@
  function ensureRoomCode(){let value=roomField.value.trim().toUpperCase();if(!value){value=makeRoomCode();roomField.value=value}return value}
  const inviteString=id=>'RPGCONNECT|'+endpointField.value.trim()+'|'+room+'|'+id+'|'+(invites[id]||'');
  function send(m){if(tableMode()&&m.type==='activity-publish')return false;if(tableMode()&&m.type==='command'){const e=m.event;if(!['state:sync','targets:set','target:clear','message:gm','initiative:request','initiative:retry','turn:grant','turn:close','defense:turn-ended'].includes(e.type))return false;m={...m,event:{...e,payload:tableTacticalPayload(e.payload||{})}};}if(socket?.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify({v:1,...m}));return true}
- const stableIds={kentaro:'cc-kentaro',samoth:'cc-samoth',brackmard:'cc-brackmard',rufus:'cc-rufus',nans:'cc-nans',zephyr:'cc-zephyr',kobe:'cc-kobe'};
- const stableModels={kentaro:'cc-kentaro-model',samoth:'cc-samoth-model',brackmard:'cc-brackmard-model',rufus:'cc-rufus-model',nans:'cc-nans-model',zephyr:'cc-zephyr-model',kobe:'cc-kobe-model'};
+ const stableIds={kentaro:'cc-kentaro',samoth:'cc-samoth',brackmard:'cc-brackmard',rufus:'cc-rufus',nans:'cc-nans',zephyr:'cc-zephyr',kobe:'cc-kobe',wonq:'cc-wonq','foof-houn':'cc-foof-houn',igor:'cc-igor'};
+ const stableModels={kentaro:'cc-kentaro-model',samoth:'cc-samoth-model',brackmard:'cc-brackmard-model',rufus:'cc-rufus-model',nans:'cc-nans-model',zephyr:'cc-zephyr-model',kobe:'cc-kobe-model',wonq:'pj-wonq','foof-houn':'pj-foof-houn',igor:'pj-igor'};
  function ensureOnlineParticipant(id){
   let p=state.encounter.participants.find(x=>x.id===bindings[id]||x.id===stableIds[id]);if(p){if(bindings[id]!==p.id){bindings[id]=p.id;localStorage.setItem(bindingsKey,JSON.stringify(bindings));}return p;}
+  // Reuse a manually added fiche when it is already in this encounter.
+  if(['wonq','foof-houn','igor'].includes(id)){
+   const existing=state.encounter.participants.filter(x=>['player','ally'].includes(x.kind)&&
+    (x.modelId===stableModels[id]||normalizeName(x.name)===normalizeName(names[id])||(id==='igor'&&normalizeName(x.name)==='igor'))&&
+    !Object.values(bindings).includes(x.id));
+   if(existing.length===1)return existing[0];
+   if(existing.length>1){note('Plusieurs fiches '+names[id]+' : lie le participant dans RPG Connect.');return null;}
+  }
   const model=state.monsters.find(m=>m.id===stableModels[id]);if(!model||typeof makeParticipant!=='function')return null;
   const knownInitiative=fight.rolls[id]?.final??fight.rolls[id]?.total;p=makeParticipant(model,1,Number.isFinite(knownInitiative)?knownInitiative:0,null);p.id=stableIds[id];p.name=names[id];p.baseName=names[id];p.kind='player';p.modelId=stableModels[id];
   preserveFightPosition(()=>state.encounter.participants.push(p));bindings[id]=p.id;localStorage.setItem(bindingsKey,JSON.stringify(bindings));saveState();render();netlog(names[id]+' ajouté aux participants','ok');return p;
@@ -66,7 +74,7 @@
  function cancelInvalidAttack(id,payload,reason){const attackId=String(payload?.attackId||'');if(attackId)pending.delete(attackId);const w=state.encounter.rpgReactions?.[payload?.reactionId];if(w?.claim?.characterId===id)reactions.cancel(w.reactionId,reason);if(attackId)command(id,'attack:decision',{attackId,hit:false,cancelled:true,reason,correctionActionId:payload.actionId||payload.parentActionId||w?.parentActionId||attackId});persistRuntime();renderHitPopup()}
  function sendAttackDecision(item,hit){if(!item||!connected)return false;const actor=eventActor(item.characterId,item.roll||item.event?.payload);if(actor?.hp<=0||conditionMechanics(conditionPayload(actor)).incapacitated){cancelInvalidAttack(item.characterId,{...item.roll,...item.event?.payload,attackId:item.attackId},'Attaquant devenu invalide');return false}const lock=attackTargets.get(item.attackId);if(lock)lock.decision=!!(item.decisionEvent?.payload.hit??hit);if(!item.decisionEvent)item.decisionEvent={id:uid(),type:'attack:decision',characterId:item.characterId,timestamp:new Date().toISOString(),payload:{attackId:item.attackId,hit:!!hit,rollDetail:item.roll?.penaltyDetail?('Jet '+item.roll.total+' · '+item.roll.penaltyDetail):'',creatureType:modelFor(state.encounter.participants.find(p=>p.id===item.targetId))?.type||'unknown',fiendOverride:state.encounter.participants.find(p=>p.id===item.targetId)?.rpgSmiteFiend}};item.deciding=true;item.decisionStatus='Validation envoyée…';item.decisionAttempts=(item.decisionAttempts||0)+1;const event=item.decisionEvent;decisionCommands.set(event.id,item.attackId);persistRuntime();window.EncounterJournal?.decision(item.attackId,{actor:item.characterId,targetId:item.targetId,hit:event.payload.hit});send({type:'command',room,characterId:item.characterId,event});clearTimeout(decisionTimers.get(event.id));decisionTimers.set(event.id,setTimeout(()=>{if(!pending.has(item.attackId))return;if((item.decisionAttempts||0)<3){item.decisionStatus='Pas de réponse · nouvel essai…';renderHitPopup();sendAttackDecision(item,hit)}else{item.deciding=false;item.decisionStatus='Aucune réponse du Companion · réessaie.';decisionCommands.delete(event.id);decisionTimers.delete(event.id);renderPanel();renderHitPopup();note(names[item.characterId]+' · validation non confirmée après 3 essais.')}},1200));renderHitPopup();return event.id}
  const normalizeName=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
- const autoBindOnline=()=>{let changed=false;for(const id of ids){if(!online(id))continue;if(bindings[id]&&participant(id))continue;if(bindings[id]&&!participant(id)){delete bindings[id];changed=true}let stable=state.encounter.participants.find(p=>p.id===stableIds[id]);if(!stable)stable=ensureOnlineParticipant(id);if(stable){bindings[id]=stable.id;changed=true;continue}const wanted=new Set([normalizeName(id),normalizeName(names[id])]);const matches=state.encounter.participants.filter(p=>(p.kind==='player'||p.kind==='ally')&&wanted.has(normalizeName(p.name)));if(matches.length===1){bindings[id]=matches[0].id;changed=true;netlog(names[id]+' lié automatiquement à '+matches[0].name,'ok')}}if(changed)localStorage.setItem(bindingsKey,JSON.stringify(bindings));return changed};
+ const autoBindOnline=()=>{let changed=false;for(const id of ids){if(!online(id))continue;if(bindings[id]&&participant(id))continue;if(bindings[id]&&!participant(id)){delete bindings[id];changed=true}let stable=state.encounter.participants.find(p=>p.id===stableIds[id]);if(!stable)stable=ensureOnlineParticipant(id);if(stable){bindings[id]=stable.id;changed=true;continue}if(id==='igor')continue;const wanted=new Set([normalizeName(id),normalizeName(names[id])]);const matches=state.encounter.participants.filter(p=>(p.kind==='player'||p.kind==='ally')&&wanted.has(normalizeName(p.name)));if(matches.length===1){bindings[id]=matches[0].id;changed=true;netlog(names[id]+' lié automatiquement à '+matches[0].name,'ok')}}if(changed)localStorage.setItem(bindingsKey,JSON.stringify(bindings));return changed};
  const boundIds=()=>ids.filter(id=>!!participant(id));
  const fightRoster=()=>Array.isArray(fight.roster)?fight.roster:[];
  const fightReady=()=>{const roster=fightRoster();return fight.phase==='preparation'&&roster.length>0&&roster.every(id=>fight.validated[id])};
@@ -93,14 +101,14 @@
  function buildTargetCatalog(){return state.encounter.participants.filter(p=>p.hp>0&&!(typeof isLair==='function'&&isLair(p))).map(p=>({id:p.id,name:p.name,kind:p.kind,relation:p.kind==='enemy'?'hostile':(p.kind==='player'||p.kind==='ally')?'friendly':'neutral'}))}
  function targetLabel(p){return globalThis.encounterTargetLabel?.(p,state.encounter.participants,typeof modelFor==='function'?modelFor:()=>null)||p?.name||'Cible'}
  function buildTargets(){const enemies=state.encounter.participants.filter(p=>p.kind==='enemy'&&!(typeof isLair==='function'&&isLair(p)));return enemies.filter(p=>p.hp>0).map(p=>{const m=typeof modelFor==='function'?modelFor(p):null,name=targetLabel(p),boss=!!(p.bossOverride||(m?.phases?.length)||(m?.legendaryActions?.length)||(typeof effectiveLegendaryMax==='function'&&effectiveLegendaryMax(p,m)>0)),healthGauge=sharedHealthTargets.has(p.id)?healthPercent(p):null;const conditions=(p.conditions||[]).map(x=>({name:x.name,durationType:x.durationType||'indefinite',remaining:x.remaining??null,saveAbility:x.saveAbility||'',dc:x.dc??null,source:x.source||'',sourceCharacterId:x.sourceCharacterId||'',sourceParticipantId:x.sourceParticipantId||'',attackAgainstCharacterId:x.attackAgainstCharacterId||'',attackAgainstParticipantId:x.attackAgainstParticipantId||'',consumeOnMatch:!!x.consumeOnMatch})).slice(0,8);return{id:p.id,name,mechanicsSeesInvisible:!!p.rpgSeesInvisible,encounterName:p.name,creatureType:String(m?.type||'unknown').toLowerCase(),boss,elite:false,status:conditions.map(x=>x.name).filter(Boolean).slice(0,3).join(', '),conditions,mechanics:{...conditionMechanics(conditions),seesInvisible:!!p.rpgSeesInvisible},healthGauge}})}
- function conditionPayload(p){return(p?.conditions||[]).map(x=>({effectKind:x.effectKind||null,saveBonus:Number(x.saveBonus)||0,origin:x.origin||null,name:String(x.name||''),durationType:x.durationType||'indefinite',remaining:x.remaining??null,saveAbility:x.saveAbility||'',dc:x.dc??null,source:x.source||'',sourceCharacterId:x.sourceCharacterId||'',sourceParticipantId:x.sourceParticipantId||'',attackAgainstCharacterId:x.attackAgainstCharacterId||'',attackAgainstParticipantId:x.attackAgainstParticipantId||'',consumeOnMatch:!!x.consumeOnMatch})).filter(x=>x.name)}
+ function conditionPayload(p){return(p?.conditions||[]).map(x=>({...(['rpg-table-blessing','rpg-table-inspiration'].includes(x.origin)?{effectId:x.id,expiresAt:x.expiresAt}:{}),effectKind:x.effectKind||null,saveBonus:Number(x.saveBonus)||0,origin:x.origin||null,name:String(x.name||''),durationType:x.durationType||'indefinite',remaining:x.remaining??null,saveAbility:x.saveAbility||'',dc:x.dc??null,source:x.source||'',sourceCharacterId:x.sourceCharacterId||'',sourceParticipantId:x.sourceParticipantId||'',attackAgainstCharacterId:x.attackAgainstCharacterId||'',attackAgainstParticipantId:x.attackAgainstParticipantId||'',consumeOnMatch:!!x.consumeOnMatch})).filter(x=>x.name)}
  function conditionMechanics(list){const keys=new Set(list.map(x=>normalizeName(x.name))),has=(...x)=>x.some(k=>keys.has(k)),nextAttack=list.some(x=>x?.durationType==='nextAttack');return{attackDisadvantage:nextAttack||has('aveugle','empoisonne','entrave','aterre'),attackAdvantage:has('invisible'),attacksAgainstAdvantage:has('aveugle','entrave','etourdi','paralyse','inconscient'),attacksAgainstDisadvantage:has('invisible'),incapacitated:has('incapacite','inconscient','paralyse','etourdi','petrifie','mort','dead'),restrained:keys.has('entrave'),prone:keys.has('aterre'),invisible:keys.has('invisible'),charmed:keys.has('charme'),frightened:keys.has('effraye'),poisoned:keys.has('empoisonne'),stunned:keys.has('etourdi'),paralyzed:keys.has('paralyse'),unconscious:keys.has('inconscient'),autoFailStrDex:has('etourdi','paralyse','inconscient'),dexSaveDisadvantage:keys.has('entrave'),nextAttackDisadvantage:nextAttack,nextWeaponAttackAdvantage:list.some(c=>c.durationType==='nextWeaponAttack'),...globalThis.EncounterConditionRolls.mechanics(list),attackDisadvantage:nextAttack||globalThis.EncounterConditionRolls.mechanics(list).attackDisadvantage}}
  function syncConditionsFor(id){const p=participant(id);if(!p||!online(id))return;const conditions=conditionPayload(p);command(id,'conditions:set',{syncEpoch,conditionRevision:++conditionRevision,conditions,mechanics:{...conditionMechanics(conditions),seesInvisible:!!p.rpgSeesInvisible},combatEffects:samothEffects.payload(p)});if(conditionMechanics(conditions).incapacitated&&lastStates[id]?.concentration)command(id,'concentration:break',{combatId:fight.requestId,reason:'État incapacitant'});}
  function buildConditionActors(exclude=''){return state.encounter.participants.filter(p=>RPGHealthAuthority.friendly(p)).map(p=>{const id=characterIdForParticipant(p.id),m=typeof modelFor==='function'?modelFor(p):null;return {...globalThis.RPGParticipantProfiles.publicProfile(p,{companionId:id,ac:typeof effectiveAc==='function'?effectiveAc(p):p.ac,activeTurn:p.id===activeParticipant()?.id,conditions:conditionPayload(p),dead:RPGHealthAuthority.dead(p),portrait:lastStates[id]?.portrait||(m?.image||globalThis.ENCOUNTER_CREATURE_ICONS?.iconPath?.(m,false)?new URL(m?.image||globalThis.ENCOUNTER_CREATURE_ICONS.iconPath(m,false),document.baseURI).href:''),companion:m?.category==='companion',concentration:id?lastStates[id]?.concentration:null,action:id?(lastStates[id]?.turn?.action??!p.actionUsed):!p.actionUsed,bonus:id?(lastStates[id]?.turn?.bonus??!p.bonusActionUsed):!p.bonusActionUsed,reaction:id?(lastStates[id]?.turn?.reaction??!p.reactionUsed):!p.reactionUsed}),resolutionMode:resolutionLedger()[id]?.mode||'encounter'}})}
 
  function syncAllConditions(){for(const id of onlineBoundIds())syncConditionsFor(id);for(const id of new Set(state.encounter.participants.filter(p=>p.rpgSummon).map(p=>p.rpgSummon.ownerId)))syncState(id,'summon-conditions');broadcastTargets(onlineBoundIds())}
  function clearTargets(roster=onlineBoundIds()){selectedTargets={};selectedTargetSets={};for(const id of roster)command(id,'target:clear',{});netlog('Cibles effacées','info');renderPanel()}
- function resetRpgFight(approved=false){if(fight.phase==='fight'&&!approved){decisions.request({id:'reset:'+fight.requestId,kind:'reset-fight',title:'Recommencer le fight',combatId:fight.requestId,priority:80});return false;}state.encounter.combatStarted=false;state.encounter.turnOrder=null;saveAuthority.reset();state.encounter.rpgActionTransactions={};
+ function resetRpgFight(approved=false){if(fight.phase==='fight'&&!approved){decisions.request({id:'reset:'+fight.requestId,kind:'reset-fight',title:'Recommencer le fight',combatId:fight.requestId,priority:80});return false;}state.encounter.combatStarted=false;state.encounter.turnOrder=null;state.encounter.passedTurns=null;saveAuthority.reset();state.encounter.rpgActionTransactions={};
   pendingTurnEnd=null;renderTurnEndPopup();const roster=onlineBoundIds();state.encounter.round=1;state.encounter.currentTurn=0;state.encounter.selectedId=null;clearTargets(roster);pending.clear();recentAttackRolls.clear();attackTargets.clear();for(const t of attackTargetTimers.values())clearTimeout(t);attackTargetTimers.clear();for(const t of attackWatchTimers.values())clearTimeout(t);attackWatchTimers.clear();decisionCommands.clear();for(const t of decisionTimers.values())clearTimeout(t);decisionTimers.clear();fight={phase:'idle',requestId:null,roster:[],rolls:{},validated:{}};persistFight();if(['FIGHT','TURN','REACTION'].includes(combatMachine.state))transitionCombat('END','combat terminé');if(combatMachine.state!=='LOBBY')transitionCombat('LOBBY','reset combat');
   for(const id of roster){sessionCommand(id,{phase:'lobby',resetCombat:true,text:'Combat réinitialisé · Tour 1 · cibles effacées.'});syncConditionsFor(id)}syncOnlineState('reset');saveState();render();
   note('RPG Fight réinitialisé · les PV Encounter ne sont pas modifiés.');netlog('Reset combat RPG · cibles et états de tour effacés','action');renderPanel();renderHitPopup();
@@ -116,7 +124,7 @@
   for(const timer of attackWatchTimers.values())clearTimeout(timer);attackWatchTimers.clear();
   decisionCommands.clear();for(const timer of decisionTimers.values())clearTimeout(timer);decisionTimers.clear();
   if(currentId&&online(currentId))command(currentId,'turn:close',{text:'Le combat est terminé.'});
-  transitionCombat('END','fin de combat MJ');fight.phase='ended';state.encounter.combatStarted=false;state.encounter.turnOrder=null;clearTargets(roster);persistFight();
+  transitionCombat('END','fin de combat MJ');fight.phase='ended';state.encounter.combatStarted=false;state.encounter.turnOrder=null;state.encounter.passedTurns=null;clearTargets(roster);persistFight();
   broadcastSession({phase:'lobby',text:'Combat terminé · attente du MJ'},roster);
   syncOnlineState('fight-end');log('RPG · FIGHT terminé par le MJ.');saveState();render();renderPanel();
   note('Combat terminé · PV, états et journal conservés.');netlog('FIGHT terminé · état Encounter conservé','turn');renderHitPopup();return true;
@@ -150,7 +158,7 @@
   renderPanel();return true
 }
  function validateInitiative(id,value){if(fight.phase!=='preparation')return false;const p=participant(id),raw=String(value??'').trim(),n=Number(raw);if(!p||!raw||!Number.isFinite(n)){note('Initiative invalide.');return false}if(typeof checkpoint==='function')checkpoint();p.initiative=Math.trunc(n);fight.rolls[id]={...(fight.rolls[id]||{}),total:Math.trunc(n),final:Math.trunc(n)};fight.validated[id]=true;state.encounter.currentTurn=0;state.encounter.selectedId=sortedParticipants()[0]?.id||null;if(combatMachine.state==='PREP')transitionCombat('INITIATIVE','première initiative validée');log(`RPG · ${names[id]} · initiative validée à ${Math.trunc(n)}.`);const validated=fightRoster().filter(x=>fight.validated[x]).length,required=fightRoster().length,ready=fightReady();sessionCommand(id,{phase:'initiative-validated',validated,required,ready,text:validated+'/'+required+' initiative'+(required>1?'s':'')+' validée'+(validated>1?'s':'')});if(ready)broadcastSession({phase:'initiative-validated',validated,required,ready:true,text:'Toutes les initiatives sont validées · attente du FIGHT'},fightRoster().filter(online));syncOnlineState('initiative');persistFight();saveState();render();renderPanel();note(`${names[id]} · initiative ${Math.trunc(n)} validée.`);netlog(`${names[id]} · initiative ${Math.trunc(n)} validée par le MJ`,'ok');return true}
- function startFight(){if(fight.phase==='fight'){setMode('combat');return true}if(!fightReady()){note('Valide toutes les initiatives RPG Connect avant FIGHT.');return false}state.encounter.round=1;state.encounter.currentTurn=0;state.encounter.selectedId=sortedParticipants()[0]?.id||null;state.encounter.turnOrder=null;state.encounter.participants.forEach(p=>p.joinRound=1);fight.phase='fight';state.encounter.combatStarted=true;state.encounter.turnOrder=sortedParticipants().map(p=>p.id);persistFight();if(combatMachine.state==='PREP')transitionCombat('INITIATIVE','initiatives prêtes');transitionCombat('FIGHT','FIGHT');transitionCombat('TURN','premier tour');setMode('combat');const p=activeParticipant();if(p&&typeof processStartTurn==='function'){processStartTurn(p,true);log(`⚔ RPG Connect · FIGHT START · ${p.name} ouvre le combat.`);saveState();render()}syncAllConditions();broadcastTurn();const firstId=controllerFor(p);if(firstId&&online(firstId))command(firstId,'turn:grant',{text:`Tour de ${p.name} · round ${state.encounter.round}.`,round:state.encounter.round,participantId:p.id,participantName:p.name,summonActor:p.rpgSummon?.kind||'owner'});broadcastTargets();syncOnlineState('fight-start');renderPanel();note('FIGHT lancé.');netlog('FIGHT lancé · '+(p?.name||'premier combattant')+' ouvre le combat','turn');if(dlg.open)dlg.close();return true}
+ function startFight(){if(fight.phase==='fight'){setMode('combat');return true}if(!fightReady()){note('Valide toutes les initiatives RPG Connect avant FIGHT.');return false}state.encounter.round=1;state.encounter.currentTurn=0;state.encounter.selectedId=sortedParticipants()[0]?.id||null;state.encounter.turnOrder=null;state.encounter.passedTurns=null;state.encounter.participants.forEach(p=>p.joinRound=1);fight.phase='fight';state.encounter.combatStarted=true;state.encounter.turnOrder=sortedParticipants().map(p=>p.id);persistFight();if(combatMachine.state==='PREP')transitionCombat('INITIATIVE','initiatives prêtes');transitionCombat('FIGHT','FIGHT');transitionCombat('TURN','premier tour');setMode('combat');const p=activeParticipant();if(p&&typeof processStartTurn==='function'){processStartTurn(p,true);log(`⚔ RPG Connect · FIGHT START · ${p.name} ouvre le combat.`);saveState();render()}syncAllConditions();broadcastTurn();const firstId=controllerFor(p);if(firstId&&online(firstId))command(firstId,'turn:grant',{text:`Tour de ${p.name} · round ${state.encounter.round}.`,round:state.encounter.round,participantId:p.id,participantName:p.name,summonActor:p.rpgSummon?.kind||'owner'});broadcastTargets();syncOnlineState('fight-start');renderPanel();note('FIGHT lancé.');netlog('FIGHT lancé · '+(p?.name||'premier combattant')+' ouvre le combat','turn');if(dlg.open)dlg.close();return true}
  function renderTurnEndPopup(){
   if(!turnEndPopup)return;
   const req=pendingTurnEnd;
@@ -207,7 +215,7 @@
  }
  function rollbackAction(actionId,characterId){return window.EncounterJournal?.request(actionId)||false}
  const saveAuthority=window.createRPGSaveAuthority({
-  scope:(item,fn)=>window.EncounterJournal?EncounterJournal.run({actor:item.characterId,title:item.event.payload?.source||'JdS',kind:'save:request',remoteOrigin:true,unsupported:item.event.payload?.undoCertified?undefined:'La consommation locale de cette capacité ne dispose pas encore d’une restauration certifiée.'},fn,item.actionId):fn(),target:id=>state.encounter.participants.find(p=>p.id===id&&p.hp>0&&!(typeof isLair==='function'&&isLair(p))),label:targetLabel,model:p=>modelFor(p),mechanics:p=>conditionMechanics(conditionPayload(p)),penalty:(p,kind)=>globalThis.EncounterConditionRolls.penalty(p.conditions,kind,rollDie),name:id=>names[id],normalize:normalizeName,participantId:id=>bindings[id],send:(id,type,payload)=>{if(type==='save:result'&&!payload.error){requestHornSave(id,payload);nansEffects.saveResult(id,payload);brackEffects.saveResult(id,payload);}if(type==='save:result'&&payload.dead&&!payload.error){for(const cid of Object.keys(selectedTargets)){if(selectedTargets[cid]===payload.targetId)selectedTargets[cid]=null;if(Array.isArray(selectedTargetSets[cid]))selectedTargetSets[cid]=selectedTargetSets[cid].filter(x=>x!==payload.targetId)}if(typeof showActionPopup==='function')showActionPopup(payload.targetName+' éliminée','CIBLE ÉLIMINÉE');persistRuntime()}return command(id,type,payload)},resetCombat:resetRpgFight,ledger:()=>state.encounter.rpgSaveResults||(state.encounter.rpgSaveResults={}),roll:()=>Number(rollD20().roll),immune:(p,name)=>conditionImmune(p,name),addCondition:(id,data)=>addConditionMany([id],data),damage:(...args)=>applyDamageDirect(...args),beginAction:beginActionTransaction,icon:p=>{const m=typeof modelFor==='function'?modelFor(p):null;return m&&globalThis.ENCOUNTER_CREATURE_ICONS?.iconPath?globalThis.ENCOUNTER_CREATURE_ICONS.iconPath(m,!!p.bossOverride):''},persist:()=>{saveState();persistRuntime()},refresh:()=>{render();broadcastTargets();renderPanel()},log:text=>netlog(text,'action')
+  scope:(item,fn)=>window.EncounterJournal?EncounterJournal.run({actor:item.characterId,title:item.event.payload?.source||'JdS',kind:'save:request',remoteOrigin:!item.event.payload?.spellIntent,unsupported:item.event.payload?.undoCertified||item.event.payload?.spellIntent?undefined:'La consommation locale de cette capacité ne dispose pas encore d’une restauration certifiée.'},fn,item.actionId):fn(),target:id=>state.encounter.participants.find(p=>p.id===id&&p.hp>0&&!(typeof isLair==='function'&&isLair(p))),label:targetLabel,model:p=>modelFor(p),mechanics:p=>conditionMechanics(conditionPayload(p)),penalty:(p,kind)=>globalThis.EncounterConditionRolls.penalty(p.conditions,kind,rollDie),name:id=>names[id],normalize:normalizeName,participantId:id=>bindings[id],send:(id,type,payload)=>{if(type==='save:result'&&!payload.error){requestHornSave(id,payload);nansEffects.saveResult(id,payload);brackEffects.saveResult(id,payload);}if(type==='save:result'&&payload.dead&&!payload.error){for(const cid of Object.keys(selectedTargets)){if(selectedTargets[cid]===payload.targetId)selectedTargets[cid]=null;if(Array.isArray(selectedTargetSets[cid]))selectedTargetSets[cid]=selectedTargetSets[cid].filter(x=>x!==payload.targetId)}if(typeof showActionPopup==='function')showActionPopup(payload.targetName+' éliminée','CIBLE ÉLIMINÉE');persistRuntime()}return command(id,type,payload)},resetCombat:resetRpgFight,ledger:()=>state.encounter.rpgSaveResults||(state.encounter.rpgSaveResults={}),roll:()=>Number(rollD20().roll),immune:(p,name)=>conditionImmune(p,name),addCondition:(id,data)=>addConditionMany([id],data),damage:(...args)=>applyDamageDirect(...args),beginAction:beginActionTransaction,icon:p=>{const m=typeof modelFor==='function'?modelFor(p):null;return m&&globalThis.ENCOUNTER_CREATURE_ICONS?.iconPath?globalThis.ENCOUNTER_CREATURE_ICONS.iconPath(m,!!p.bossOverride):''},persist:()=>{saveState();persistRuntime()},refresh:()=>{render();broadcastTargets();renderPanel()},log:text=>netlog(text,'action')
  });
  if(restoredRuntime?.saves)saveAuthority.restore(restoredRuntime.saves);
 
@@ -257,7 +265,7 @@
  let protocolError='';const requiredCapabilities=['collective-activity-v4','manual-corrections-v4','hybrid-resolution-v4','event-receipts','initiative-ack','attack-id-ledger','authoritative-save-v1','state-revisions','condition-revisions','player-save-requests-v1'];
  function connect(){protocolError='';let url;try{ensureRoomCode();url=endpoint();if(keyField.value.trim().length<24)throw Error('Clé MJ manquante ou trop courte.')}catch(error){note(error.message);return}
   active=true;localStorage.setItem(savedKey+':autojoin','1');clearTimeout(retryTimer);const old=socket;if(old&&old.readyState<2)old.close();const current=new WebSocket(url);socket=current;status.textContent='Connexion…';
-  current.onopen=()=>{if(socket===current){send({type:'hello',protocolVersion:1,requiredCapabilities,clientCapabilities:[...requiredCapabilities,'table-free-v5'],role:'gm',sessionMode:sessionMode(),room:roomField.value.trim(),key:keyField.value.trim()})}};
+  current.onopen=()=>{if(socket===current){send({type:'hello',protocolVersion:1,requiredCapabilities,clientCapabilities:[...requiredCapabilities,'table-free-v5','spell-intent-preview-v1'],role:'gm',sessionMode:sessionMode(),room:roomField.value.trim(),key:keyField.value.trim()})}};
   current.onmessage=e=>{if(socket!==current)return;let m;try{m=JSON.parse(e.data)}catch{return}
    if(m.type==='session-mode'){acceptSessionMode(m.payload||{});return;}
    if(m.type==='activity'){if(window.EncounterCollective)window.EncounterCollective.receive(m.payload);else{window.__RPGActivityInbox??={entries:[]};window.__RPGActivityInbox.entries.push(m.payload);}return}if(m.type==='activity-sync'){if(window.EncounterCollective){window.EncounterCollective.setRoom(m.room);window.EncounterCollective.sync(m.payload||{});}else window.__RPGActivityInbox={room:m.room,entries:[...(m.payload?.entries||[]),...(window.__RPGActivityInbox?.entries||[])]};return}if(m.type==='activity-ack'){window.EncounterCollective?.ack(m.payload);return}
@@ -371,7 +379,7 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
 
  function controllerFor(p){return p?.rpgSummon?.ownerId||characterIdForParticipant(p?.id)}
  function eventActor(id,payload){const kind=payload?.actor;if(['dragon','spectre'].includes(kind))return state.encounter.participants.find(p=>p.rpgSummon?.ownerId===id&&p.rpgSummon.kind===kind)||{conditions:[{name:'Inconscient'}]};return participant(id)}
- function mutateSummons(run){const active=activeParticipant()?.id,index=state.encounter.currentTurn,before=new Set(state.encounter.participants.map(p=>p.id));const changed=run();if(changed){for(const p of state.encounter.participants)if(p.rpgSummon&&!before.has(p.id))window.EncounterCollective?.summon?.(p);if(Array.isArray(state.encounter.turnOrder))for(const p of state.encounter.participants.filter(p=>p.rpgSummon&&!before.has(p.id))){const ownerIndex=state.encounter.turnOrder.indexOf(p.companionOf);state.encounter.turnOrder.splice(ownerIndex<0?state.encounter.turnOrder.length:ownerIndex+1,0,p.id);}let list=sortedParticipants();const same=list.findIndex(p=>p.id===active);state.encounter.currentTurn=same>=0?same:Math.min(index,Math.max(0,list.length-1));if(same<0&&fight.phase==='fight'&&list.length){let next=index;for(let checked=0;checked<list.length;checked++){if(next>=list.length){state.encounter.round++;state.encounter.turnOrder=null;list=sortedParticipants();state.encounter.turnOrder=list.map(p=>p.id);next=0}const candidate=list[next];if(!(candidate.dead||candidate.lifeStatus==='dead'||candidate.kind==='enemy'&&candidate.hp<=0||candidate.rpgSummon&&candidate.hp<=0))break;next++}state.encounter.currentTurn=Math.min(next,list.length-1)}if(!state.encounter.participants.some(p=>p.id===state.encounter.selectedId))state.encounter.selectedId=activeParticipant()?.id||null;if(pendingTurnEnd&&!state.encounter.participants.some(p=>p.id===pendingTurnEnd.participantId))rejectTurnEnd('Invocation retirée du combat.');saveState();render();broadcastTargets();if(fight.phase==='fight'&&active!==activeParticipant()?.id){const p=activeParticipant();if(p)processStartTurn(p,true);broadcastTurn();const cid=controllerFor(p);if(cid)command(cid,'turn:grant',{round:state.encounter.round,participantId:p.id,participantName:p.name,summonActor:p.rpgSummon?.kind||'owner'});syncOnlineState('summon-removed')}}return changed}
+ function mutateSummons(run){const active=activeParticipant()?.id,index=state.encounter.currentTurn,passedBefore=state.encounter.passedTurns,before=new Set(state.encounter.participants.map(p=>p.id));const changed=run();if(changed){for(const p of state.encounter.participants)if(p.rpgSummon&&!before.has(p.id))window.EncounterCollective?.summon?.(p);if(Array.isArray(state.encounter.turnOrder))for(const p of state.encounter.participants.filter(p=>p.rpgSummon&&!before.has(p.id))){const ownerIndex=state.encounter.turnOrder.indexOf(p.companionOf);state.encounter.turnOrder.splice(ownerIndex<0?state.encounter.turnOrder.length:ownerIndex+1,0,p.id);}let list=sortedParticipants();const positioned=state.encounter.passedTurns!==passedBefore;const same=list.findIndex(p=>p.id===active);if(!positioned)state.encounter.currentTurn=same>=0?same:Math.min(index,Math.max(0,list.length-1));if(!positioned&&same<0&&fight.phase==='fight'&&list.length){let next=index;for(let checked=0;checked<list.length;checked++){if(next>=list.length){state.encounter.round++;state.encounter.turnOrder=null;state.encounter.passedTurns=null;list=sortedParticipants();state.encounter.turnOrder=list.map(p=>p.id);next=0}const candidate=list[next];if(!(candidate.dead||candidate.lifeStatus==='dead'||candidate.kind==='enemy'&&candidate.hp<=0||candidate.rpgSummon&&candidate.hp<=0))break;next++}state.encounter.currentTurn=Math.min(next,list.length-1)}if(!state.encounter.participants.some(p=>p.id===state.encounter.selectedId))state.encounter.selectedId=activeParticipant()?.id||null;if(pendingTurnEnd&&!state.encounter.participants.some(p=>p.id===pendingTurnEnd.participantId))rejectTurnEnd('Invocation retirée du combat.');saveState();render();broadcastTargets();if(fight.phase==='fight'&&active!==activeParticipant()?.id){const p=activeParticipant();if(p&&!positioned)processStartTurn(p,true);broadcastTurn();const cid=controllerFor(p);if(cid)command(cid,'turn:grant',{round:state.encounter.round,participantId:p.id,participantName:p.name,summonActor:p.rpgSummon?.kind||'owner'});syncOnlineState('summon-removed')}}return changed}
  const bindBeforeSummons=bindState;bindState=function(id,value){bindBeforeSummons(id,value);if(lastStates[id]!==value||!value?.custom||!Array.isArray(value.custom.summons))return;const changed=mutateSummons(()=>RPGSummonAuthority.reconcile(state.encounter,id,participant(id),value.custom.summons));if(changed){syncState(id,'summon-lifecycle');log('RPG · '+names[id]+' · invocations synchronisées.');saveState()}};
  const removeBeforeSummons=removeParticipant;removeParticipant=function(id){const p=state.encounter.participants.find(p=>p.id===id),children=state.encounter.participants.filter(p=>p.rpgSummon?.ownerParticipantId===id);mutateSummons(()=>{removeBeforeSummons(id);if(state.encounter.participants.some(p=>p.id===id))return false;for(const target of [p,...children])if(target?.rpgSummon){RPGSummonAuthority.remove(state.encounter,target,'MJ-removal');syncState(target.rpgSummon.ownerId,'summon-removed')}return !!p});saveState();broadcastTargets()};
  setInterval(()=>{const pets=state.encounter.participants.filter(p=>p.rpgSummon&&(!state.encounter.participants.some(owner=>owner.id===p.companionOf)||Number.isFinite(p.rpgSummon.expiresAt)&&p.rpgSummon.expiresAt<=Date.now()));for(const p of pets){mutateSummons(()=>RPGSummonAuthority.remove(state.encounter,p,'expired'));syncState(p.rpgSummon.ownerId,'summon-expired')}},1000);
@@ -381,7 +389,7 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
  else{const oldTemp=p.tempHp||0,damage=applyDamageDirect(p,q.amount,q.damageType||'');result={ok:true,actionId:id,family:event.type,source:q.source,results:[{targetId:p.id,targetName:p.name,requestedAmount:q.amount,appliedAmount:0,damageTaken:damage.amount,tempAbsorbed:Math.min(oldTemp,damage.amount)}]};log('RPG · '+p.name+' · '+damage.amount+' dégâts.');}
  if(id&&id.length<=160)ledger[id]={fingerprint,result};saveState()}
  command(event.characterId,'message:gm',{healthResult:result,text:result.ok?'Dégâts invocation appliqués':'Demande refusée · '+result.error});};
- const oldAdvance=actualAdvanceTurn;actualAdvanceTurn=function(){if(!tableMode()&&fight.phase==='ended'){note('Le combat est terminé. Lance une nouvelle Prépa Fight.');return false}pendingTurnEnd=null;renderTurnEndPopup();const ending=activeParticipant(),endingId=controllerFor(ending),endingRound=state.encounter.round;if(combatMachine.state==='REACTION')transitionCombat('TURN','fin réaction');else if(combatMachine.state==='FIGHT')transitionCombat('TURN','tour actif');oldAdvance();if(fight.phase!=='fight')return;diversion.expire(activeParticipant()?.id);recoverJudgment(activeParticipant());if(endingId)command(endingId,'turn:close',{text:'Tour de '+ending.name+' terminé.',participantId:ending.id,round:endingRound,summonActor:ending.rpgSummon?.kind||'owner'});for(const cid of fightRoster().filter(online))command(cid,'defense:turn-ended',{participantId:ending?.id||null,participantName:ending?.name||'',round:state.encounter.round});broadcastTurn();broadcastTargets();syncOnlineState('turn-advance');const p=activeParticipant(),id=controllerFor(p);if(id)command(id,'turn:grant',{text:`À vous de jouer · round ${state.encounter.round}.`,round:state.encounter.round,participantId:p?.id||null,participantName:p?.name||'',summonActor:p?.rpgSummon?.kind||'owner'});persistRuntime();netlog('Tour de '+(p?.name||'—')+' · diffusé à '+fightRoster().filter(online).length+' Companion'+(fightRoster().filter(online).length>1?'s':''),'turn');renderCockpit()};
+ const oldAdvance=actualAdvanceTurn;actualAdvanceTurn=function(){if(!tableMode()&&fight.phase==='ended'){note('Le combat est terminé. Lance une nouvelle Prépa Fight.');return false}pendingTurnEnd=null;renderTurnEndPopup();const ending=activeParticipant(),endingId=controllerFor(ending),endingRound=state.encounter.round;if(combatMachine.state==='REACTION')transitionCombat('TURN','fin réaction');else if(combatMachine.state==='FIGHT')transitionCombat('TURN','tour actif');if(oldAdvance()===false||fight.phase!=='fight')return;diversion.expire(activeParticipant()?.id);recoverJudgment(activeParticipant());if(endingId)command(endingId,'turn:close',{text:'Tour de '+ending.name+' terminé.',participantId:ending.id,round:endingRound,summonActor:ending.rpgSummon?.kind||'owner'});for(const cid of fightRoster().filter(online))command(cid,'defense:turn-ended',{participantId:ending?.id||null,participantName:ending?.name||'',round:state.encounter.round});broadcastTurn();broadcastTargets();syncOnlineState('turn-advance');const p=activeParticipant(),id=controllerFor(p);if(id)command(id,'turn:grant',{text:`À vous de jouer · round ${state.encounter.round}.`,round:state.encounter.round,participantId:p?.id||null,participantName:p?.name||'',summonActor:p?.rpgSummon?.kind||'owner'});persistRuntime();netlog('Tour de '+(p?.name||'—')+' · diffusé à '+fightRoster().filter(online).length+' Companion'+(fightRoster().filter(online).length>1?'s':''),'turn');renderCockpit()};
 
  const baseSpellUseAbility=useAbility;
  function declareSpell(pid,aid,section,mode='normal',declaredLevel=null){
@@ -479,7 +487,7 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
  if(localStorage.getItem(savedKey+':autojoin')==='1'&&endpointField.value&&keyField.value.length>=24)setTimeout(connect,0);
  // Isolated Samoth authority; the parallel MJ work keeps its native functions.
  const samothEffects=createRPGSamothAuthority({encounter:()=>state.encounter,participant,controller:characterIdForParticipant,online,state:id=>lastStates[id],combatId:()=>fight.requestId,active:()=>connected&&fight.phase==='fight',activeId:()=>activeParticipant()?.id,round:()=>state.encounter.round,ac:p=>effectiveAc(p),send:command,reactions,damage:(...a)=>applyDamageDirect(...a),previewDamage:(...a)=>resolveDamageAmount(...a),withTargeting:(t,run)=>{if(typeof ui==='undefined')return run();const before=ui.targeting;ui.targeting=t;try{return run();}finally{ui.targeting=before;}},die:rollDie,persist:saveState,render,log,sync:()=>{syncAllConditions();syncOnlineState('effects');},onHitSave:(item,target)=>{const actor=state.encounter.participants.find(p=>p.id===item.attack.attackerId);if(actor&&item.onHitSave)requestEnemyHitSave(actor,target,item.onHitSave);}});
- const baseObjectSort=sortedParticipants;sortedParticipants=()=>{const seen=new Set();return baseObjectSort().filter(p=>{if(p.rpgSummon?.kind!=='animated-object')return true;const key=p.companionOf;if(seen.has(key))return false;if(p.hp<=0)return false;seen.add(key);return true;});};
+ const baseObjectSort=sortedParticipants;sortedParticipants=(...args)=>{const seen=new Set();return baseObjectSort(...args).filter(p=>{if(p.rpgSummon?.kind!=='animated-object')return true;const key=p.companionOf;if(seen.has(key))return false;if(p.hp<=0)return false;seen.add(key);return true;});};
  const baseEffectAC=effectiveAc;effectiveAc=p=>baseEffectAC(p)+RPGCombatEffects.mechanics(p).acBonus;
  const baseEffectPayload=stateSyncPayload;stateSyncPayload=id=>{const q=baseEffectPayload(id);return {...q,mechanics:{...q.mechanics,seesInvisible:!!participant(id)?.rpgSeesInvisible},combatEffects:samothEffects.payload(participant(id))};};
  if(typeof effectiveSpeed==='function'){const baseEffectSpeed=effectiveSpeed;effectiveSpeed=(p,...a)=>{const e=RPGCombatEffects.mechanics(p),v=baseEffectSpeed(p,...a);return e.speedZero?'0':e.speedMultiplier===2?String(v).replace(/\d+(?:[.,]\d+)?/g,n=>String(Number(n.replace(',','.'))*2)):v;};}
@@ -738,7 +746,7 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
  window.EncounterDecisions.request({id:'correction:'+q.requestId,kind:'manual-correction',characterId:id,proposal:copyCorrection(q),title:names[id]+' · correction',blocksTurn:false,priority:35});return true;};
  // Publish a catalog on every roster mutation, independent of rounds or attacks.
  let targetFingerprint='',targetPublishQueued=false;
- const saveCorrectionBase=saveState;saveState=(...args)=>{const result=saveCorrectionBase(...args);if(!targetPublishQueued){targetPublishQueued=true;queueMicrotask(()=>{targetPublishQueued=false;const seen=new Set();let repaired=false;for(const p of state.encounter.participants){if(!p.id||seen.has(p.id)){p.id=uid();repaired=true;}seen.add(p.id);}if(repaired)saveCorrectionBase();const signature=JSON.stringify([buildTargets(),buildTargetCatalog(),buildAllyCatalog()]);if(signature!==targetFingerprint){targetFingerprint=signature;if(connected)broadcastTargets();}for(const id of boundIds()){const p=participant(id),old=JSON.stringify(p?.rpgCorrectionObserved||{}),snapshot=correctionSnapshot(id);if(snapshot&&old!==JSON.stringify(p.rpgCorrectionObserved)){saveCorrectionBase();if(connected)syncState(id,'mj-value-change');}}});}return result;};
+ const saveCorrectionBase=saveState;saveState=(...args)=>{const result=saveCorrectionBase(...args);if(!targetPublishQueued){targetPublishQueued=true;queueMicrotask(()=>{targetPublishQueued=false;const seen=new Set();let repaired=false;for(const p of state.encounter.participants){if(!p.id||seen.has(p.id)){p.id=uid();repaired=true;}seen.add(p.id);}if(repaired)saveCorrectionBase();const signature=JSON.stringify([buildTargets(),buildTargetCatalog(),buildAllyCatalog(),sortedParticipants().map(p=>[p.id,p.initiative]),currentTurnSession()]);if(signature!==targetFingerprint){targetFingerprint=signature;if(connected){broadcastTargets();if(tableMode()&&fight.phase==='fight')syncOnlineState('table-update');}}for(const id of boundIds()){const p=participant(id),old=JSON.stringify(p?.rpgCorrectionObserved||{}),snapshot=correctionSnapshot(id);if(snapshot&&old!==JSON.stringify(p.rpgCorrectionObserved)){saveCorrectionBase();if(connected)syncState(id,'mj-value-change');}}});}return result;};
  window.RPGConnectMJ.corrections={snapshot:correctionSnapshot,ledger:()=>copyCorrection(correctionLedger())};
  // Reuse the MJ decision queue for direct resource corrections as well.
  const correctionPanelBase=renderPanel;renderPanel=()=>{correctionPanelBase();for(const row of document.querySelectorAll('.rpg-mj-person')){const id=row.querySelector('[data-bind]')?.dataset.bind;if(!id||!participant(id))continue;const b=document.createElement('button');b.type='button';b.dataset.mjCorrection=id;b.textContent='Corriger une ressource';row.append(b);}};
@@ -750,13 +758,18 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
  const endCorrectionFight=endFight;endFight=()=>{const result=endCorrectionFight();for(const id of boundIds()){const p=participant(id);if(!p?.rpgAcAdjustment)continue;p.ac=p.acOverride!=null?p.acOverride-p.rpgAcAdjustment:p.ac;p.rpgAcAdjustment=0;p.acOverride=p.ac;p.rpgCorrectionValues??={};p.rpgCorrectionValues.baseAc=p.ac;p.rpgCorrectionValues.acAdjustment=0;p.rpgCorrectionVersion=(p.rpgCorrectionVersion||0)+1;correctionSnapshot(id,true);log(names[id]+' · fin de combat · ajustement temporaire de CA retiré');}saveState();render();syncOnlineState('manual-ac-expired');return result;};window.RPGConnectMJ.endFight=endFight;$r('#rpgMjEndFight').onclick=endFight;
 
  // V5: session policy; personal state is a mirror, never a GM transaction.
+ function syncTableBlessing() {
+  zephyrEffects.tableBlessing(tableMode() ? lastStates.zephyr : null, room);
+ }
  const tableBindState=bindState;
  bindState=(id,value)=>{
   if(!tableMode())return tableBindState(id,value);
   const h=value?.hp;if(value?.characterId!==id||!h||![h.current,h.max,h.temp].every(Number.isFinite)||h.max<1||h.current<0||h.temp<0)return;
   const epoch=String(value.stateEpoch||'legacy'),revision=Number(value.stateRevision)||0,prior=stateWatermarks.get(id);
-  if(prior&&(prior.retired.has(epoch)||prior.epoch===epoch&&revision<=prior.revision))return;
-  const retired=prior?.retired||new Set();if(prior&&prior.epoch!==epoch)retired.add(prior.epoch);stateWatermarks.set(id,{epoch,revision,retired});
+  const participantId=id==='igor'?participant(id)?.id:undefined;
+  const sameParticipant=prior?.participantId===participantId;
+  if(prior&&(prior.retired.has(epoch)||prior.epoch===epoch&&(revision<prior.revision||revision===prior.revision&&sameParticipant)))return;
+  const retired=prior?.retired||new Set();if(prior&&prior.epoch!==epoch)retired.add(prior.epoch);stateWatermarks.set(id,{epoch,revision,retired,participantId});
   lastStates[id]=JSON.parse(JSON.stringify(value));
   // Kobe has no static library model. Instantiate only after its owner supplies actual HP/AC.
   if(id==='kobe'&&!participant(id)&&Number.isFinite(value.ac)){
@@ -767,27 +780,206 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
    bindings.kobe=actor.id;localStorage.setItem(bindingsKey,JSON.stringify(bindings));
   }
   const p=participant(id);if(!p)return;
-  p.hp=Math.min(h.current,h.max);p.maxHp=h.max;p.tempHp=h.temp;p.reactionUsed=value.turn?.reaction===false;
+  p.hp=Math.min(h.current,h.max);p.maxHp=h.max;p.tempHp=h.temp;
+  for(const [key,field] of [['action','actionUsed'],['bonus','bonusActionUsed'],['reaction','reactionUsed']]){
+   if(typeof value.turn?.[key]==='boolean')p[field]=!value.turn[key];
+  }
   if(Number.isFinite(value.ac))p.ac=value.ac;
-  p.localConcentration=value.concentration?{name:value.concentration}:null;
+  p.localConcentration=value.concentration?{name:value.blessing?.room===room?'Bénédiction':'Concentration'}:null;
   p.conditions=(value.statuses||[]).map(name=>({id:'rpg-local-'+id+'-'+normalizeName(name),name,origin:'rpg-local',durationType:'indefinite'}));
-  saveState();render();broadcastTargets();
+  syncTableBlessing();
+  broadcastTargets();saveState();render();
  };
  const tableGroup=buildConditionActors;
  buildConditionActors=(...args)=>{
   if(!tableMode())return tableGroup(...args);
   const targets=buildTargets();return state.encounter.participants.map(p=>{
    const cid=characterIdForParticipant(p.id),enemy=p.kind==='enemy',target=targets.find(t=>t.id===p.id),s=lastStates[cid];
-   const row={id:p.id,kind:p.kind,name:enemy?(target?.name||'Adversaire'):p.name,initiative:Number(p.initiative)||0,activeTurn:fight.phase==='fight'&&p.id===activeParticipant()?.id,companionId:cid,role:enemy?'ennemi':p.kind==='player'?'PJ':'allié',portrait:enemy?'':s?.portrait||'',conditions:enemy?(target?.conditions||[]):conditionPayload(p)};
+   const conditions=enemy?(target?.conditions||[]):conditionPayload(p);
+   const usedInspiration=s?.usedInspiration;
+   const inspiration=lastStates.kobe?.inspirations?.findLast(effect=>effect.room===room&&effect.target===cid&&effect.expiresAt>Date.now());
+   if(inspiration&&inspiration.id!==usedInspiration&&!enemy)conditions.push({name:'Inspiration bardique · d10',origin:'rpg-table-inspiration',effectKind:'inspiration',sourceCharacterId:'kobe',effectId:inspiration.id,expiresAt:inspiration.expiresAt});
+   const modelImage=typeof modelFor==='function'?modelFor(p)?.image:'';
+   const publicPortrait=enemy?'':s?.portrait||(['wonq','foof-houn','igor'].includes(cid)&&modelImage?new URL(modelImage,document.baseURI).href:'');
+   const row={id:p.id,kind:p.kind,name:enemy?(target?.name||'Adversaire'):p.name,initiative:Number(p.initiative)||0,activeTurn:fight.phase==='fight'&&p.id===activeParticipant()?.id,companionId:cid,role:enemy?'ennemi':p.kind==='player'?'PJ':'allié',portrait:publicPortrait,conditions,...(usedInspiration?{usedInspiration}:{})};
    if(enemy){if(p.rpgPublicHealth){row.publicHealth=true;row.health={current:p.hp,max:p.maxHp,temp:p.tempHp||0};}if(p.rpgPublicAc){row.publicAc=true;row.ac=effectiveAc(p);}}
-   else Object.assign(row,{health:{current:p.hp,max:p.maxHp,temp:p.tempHp||0},ac:s?.ac??effectiveAc(p),reaction:s?.turn?.reaction??!p.reactionUsed,concentration:s?.concentration||p.localConcentration?.name||null});return row;
+   else Object.assign(row,{health:{current:p.hp,max:p.maxHp,temp:p.tempHp||0},ac:s?.ac??effectiveAc(p),action:s?.turn?.action??!p.actionUsed,bonus:s?.turn?.bonus??!p.bonusActionUsed,reaction:s?.turn?.reaction??!p.reactionUsed,concentration:s?.concentration||p.localConcentration?.name||null});return row;
   }).sort((a,b)=>b.initiative-a.initiative);
  };
+ const spellIntentButton=document.createElement('button');
+ spellIntentButton.type='button';
+ spellIntentButton.textContent='Incantations';
+ spellIntentButton.hidden=true;
+ const spellIntentDialog=document.createElement('dialog');
+ spellIntentDialog.setAttribute('aria-label','Incantations reçues');
+ spellIntentDialog.className='modal rpg-mj-dialog';
+ document.body.append(spellIntentDialog);
+ dlg.querySelector('.modal-head').after(spellIntentButton);
+ const spellIntentLedger=()=>state.encounter.rpgSpellIntents??={};
+ function resolveDirectSpellIntent(id,q,assignments){
+  if(q.status||!tableMode()||q.combatId!==fight.requestId||fight.phase!=='fight')return false;
+  const targets=assignments.map(({targetId,attack})=>({target:targetParticipant(targetId,'any'),attack}));
+  if(!targets.length||targets.some(({target})=>!target||controllerFor(target)))return false;
+  if(q.kind==='attack'&&targets.some(({target})=>!Number.isFinite(effectiveAc(target))))return false;
+  const apply=()=>{
+   q.status='resolved';
+   q.results=targets.map(({target,attack})=>{
+    if(attack){
+     const ac=effectiveAc(target);
+     const hit=attack.natural!==1&&(attack.natural===20||attack.total>=ac);
+     const amount=hit?applyDamageDirect(target,attack.damage,attack.damageType,{triggered:true,source:q.spell}).amount:0;
+     return {targetId:target.id,attackId:attack.id,ac,hit,amount};
+    }
+    let amount;
+    if(q.effect==='damage')amount=applyDamageDirect(target,q.amount,q.damageType,{triggered:true,source:q.spell}).amount;
+    else if(q.effect==='heal')amount=applyHealDirect(target,q.amount);
+    else{
+     const before=target.tempHp||0;
+     target.tempHp=Math.max(before,q.amount);
+     amount=target.tempHp-before;
+    }
+    return {targetId:target.id,amount};
+   });
+   log(names[q.characterId]+' · '+q.spell+' · '+q.results.map(result=>{
+    const target=state.encounter.participants.find(p=>p.id===result.targetId);
+    return targetLabel(target)+(result.attackId?(result.hit?' · touché':' · raté'):'')+' · '+result.amount;
+   }).join(' / '));
+   saveState();persistRuntime();render();broadcastTargets();
+   return true;
+  };
+  return window.EncounterJournal
+   ? EncounterJournal.run({actor:q.characterId,title:q.spell,kind:'spell:intent'},apply,id)
+   : apply();
+ }
+ function renderSpellIntents(){
+  const pending=Object.entries(spellIntentLedger()).filter(([,q])=>q.combatId===fight.requestId&&q.status!=='cancelled');
+  spellIntentButton.hidden=!tableMode()||fight.phase!=='fight'||pending.length===0;
+  if(!spellIntentDialog.open)return;
+  spellIntentDialog.replaceChildren();
+  const close=document.createElement('button');
+  close.type='button';close.textContent='Fermer';close.onclick=()=>spellIntentDialog.close();
+  spellIntentDialog.append(close);
+  for(const [id,q] of pending){
+   const section=document.createElement('section');
+   const title=document.createElement('h3');
+   title.textContent=names[q.characterId]+' · '+q.spell;
+   section.append(title);
+   if(q.status){
+    const undo=document.createElement('button');
+    undo.type='button';undo.textContent='Corriger les effets appliqués';
+    undo.onclick=()=>{
+     spellIntentDialog.close();
+     EncounterJournal.request(id);
+    };
+    section.append(undo);
+    spellIntentDialog.append(section);
+    continue;
+   }
+   const dismiss=document.createElement('button');
+   dismiss.type='button';dismiss.textContent='Annuler avant résolution';
+   dismiss.onclick=()=>{
+    if(q.status||!tableMode()||q.combatId!==fight.requestId)return;
+    q.status='cancelled';
+    log(names[q.characterId]+' · '+q.spell+' · déclaration annulée avant résolution');
+    saveState();persistRuntime();renderSpellIntents();
+   };
+   if(q.kind==='save'){
+    const summary=document.createElement('p');
+    summary.textContent=q.ability+' DD '+q.dc+' · '+q.failure+' / '+q.success+' '+q.damageType;
+    section.append(summary);
+    const targets=document.createElement('fieldset');
+    const legend=document.createElement('legend');legend.textContent='Cibles gérées par le MJ';
+    targets.append(legend);
+    for(const target of state.encounter.participants.filter(p=>targetParticipant(p.id,'any')&&!controllerFor(p))){
+     const label=document.createElement('label');
+     const checkbox=document.createElement('input');
+     checkbox.type='checkbox';checkbox.value=target.id;
+     label.append(checkbox,document.createTextNode(targetLabel(target)));
+     targets.append(label,document.createElement('br'));
+    }
+    const resolve=document.createElement('button');
+    resolve.type='button';resolve.textContent='Résoudre les sauvegardes';
+    resolve.onclick=()=>{
+     if(q.status||!tableMode()||q.combatId!==fight.requestId||fight.phase!=='fight')return;
+     const selected=[...targets.querySelectorAll('input:checked')].map(x=>x.value)
+      .filter(id=>{const target=targetParticipant(id,'any');return target&&!controllerFor(target)});
+     if(!selected.length){legend.textContent='Sélectionne au moins une cible';return}
+     if(saveAuthority.enqueue(q.characterId,{id,payload:{
+      targets:selected,actionId:id,saveId:id,source:q.spell,ability:q.ability,dc:q.dc,spellIntent:true,
+      components:[{amount:q.failure,type:q.damageType,successAmount:q.success}]
+     }})){
+      q.status='queued';
+      saveState();persistRuntime();spellIntentDialog.close();renderSpellIntents();
+     }
+    };
+    section.append(targets,resolve);
+   }
+   if(q.kind==='attack'||q.kind==='automatic'){
+    const eligible=state.encounter.participants.filter(p=>targetParticipant(p.id,'any')&&!controllerFor(p));
+    const error=document.createElement('p');error.setAttribute('role','status');
+    const choices=(q.kind==='attack'?q.attacks:[null]).map(attack=>{
+     const label=document.createElement('label');
+     label.textContent=attack?('Attaque · '+attack.total+' · '+attack.damage+' '+attack.damageType+' '):(q.effect+' · '+q.amount+' ');
+     const select=document.createElement('select');
+     select.append(new Option('Choisir une cible',''));
+     for(const target of eligible)select.append(new Option(targetLabel(target),target.id));
+     label.append(select);
+     section.append(label,document.createElement('br'));
+     return {attack,select};
+    });
+    const resolve=document.createElement('button');
+    resolve.type='button';resolve.textContent='Appliquer';
+    resolve.onclick=()=>{
+     if(!resolveDirectSpellIntent(id,q,choices.map(({attack,select})=>({attack,targetId:select.value})))){
+      error.textContent='Vérifie les cibles et leur CA.';
+      return;
+     }
+     renderSpellIntents();
+    };
+    section.append(resolve,error);
+   }
+   if(q.kind==='pool'){
+    const information=document.createElement('p');
+    information.textContent='Déclaration journalisée. Résolution manuelle dans Encounter.';
+    section.append(information);
+   }
+   section.append(dismiss);
+   spellIntentDialog.append(section);
+  }
+ }
+ spellIntentButton.onclick=()=>{spellIntentDialog.showModal();renderSpellIntents()};
+ const renderPanelBeforeSpells=renderPanel;
+ renderPanel=function(){renderPanelBeforeSpells();if(!spellIntentDialog.open)renderSpellIntents()};
  const tableOnEvent=onEvent;
  onEvent=event=>{
   if(!tableMode())return tableOnEvent(event);
+  if(event?.type==='spell:intent'){
+   const q=event.payload;
+   if(!q||q.combatId!==fight.requestId||fight.phase!=='fight'||!ids.includes(event.characterId))return;
+   const ledger=spellIntentLedger();
+   if(Object.hasOwn(ledger,event.id))return;
+   const summary=q.kind==='save'
+    ?`JdS ${q.ability} DD ${q.dc} · Échec ${q.failure} · Réussite ${q.success} · ${q.damageType}`
+    :q.kind==='pool'?`Réserve ${q.amount} PV · ${q.duration}`
+    :q.kind==='attack'?`${q.attacks.length} attaque(s)`
+    :`${q.effect} · ${q.amount}`;
+   ledger[event.id]={...q,characterId:event.characterId};
+   const line=`${names[event.characterId]} · ${q.spell} N${q.level} · ${summary} · ${q.notes}`;
+   log(line);saveState();render();netlog(line,'info');renderSpellIntents();
+   return;
+  }
   if(event?.type==='initiative:rolled')return resolutionEvent(event);
-  if(event?.type==='turn:end-request'){if(seenEventIds.has(event.id))return;seenEventIds.add(event.id);netlog(names[event.characterId]+' signale sa fin de tour · le MJ garde la main','turn');return;}
+  if(event?.type==='turn:end-request'){
+   const current=activeParticipant(),q=event.payload||{};
+   if(!current||fight.phase!=='fight'||controllerFor(current)!==event.characterId||
+      (event.combatId&&event.combatId!==fight.requestId)||
+      (q.participantId&&q.participantId!==current.id)||
+      (q.turnStartRevision!==undefined&&q.turnStartRevision!==current.turnStartRevision)||seenEventIds.has(event.id))return;
+   seenEventIds.add(event.id);
+   if(seenEventIds.size>1200)seenEventIds.delete(seenEventIds.values().next().value);
+   netlog(names[event.characterId]+' signale sa fin de tour · le MJ garde la main','turn');
+   return;
+  }
  };
  const tableStart=processStartTurn,tableEnd=processEndTurn,tablePending=criticalPending;
  processStartTurn=(...args)=>{if(!tableMode())return tableStart(...args);state.encounter.rpgMarkerOnly=false;return tableNativeStart(...args);};
@@ -802,7 +994,7 @@ cockpit.addEventListener('click',e=>{const b=e.target.closest('[data-cockpit-val
  const tableSessionCommand=sessionCommand;sessionCommand=(id,session,text='')=>tableMode()?command(id,'message:gm',{text,session:{...session,combatId:fight.requestId,syncEpoch,sessionRevision:++syncRevision}}):tableSessionCommand(id,session,text);
  const tablePublish=window.RPGConnectMJ.publishActivity;window.RPGConnectMJ.publishActivity=q=>!tableMode()&&tablePublish(q);
  let modeRevision=1;
- function acceptSessionMode(q){modeRevision=Number(q.revision)||modeRevision;if(q.conflict){note('Le mode a changé dans une autre console. Réessaie.');return;}state.encounter.rpgSessionMode=q.mode;if(tableMode())for(const id of ids)detachResolution(id,resolutionFor(id));saveState();renderTableSettings();syncOnlineState('session-mode');broadcastTargets();}
+ function acceptSessionMode(q){modeRevision=Number(q.revision)||modeRevision;if(q.conflict){note('Le mode a changé dans une autre console. Réessaie.');return;}state.encounter.rpgSessionMode=q.mode;syncTableBlessing();if(tableMode())for(const id of ids)detachResolution(id,resolutionFor(id));saveState();renderTableSettings();syncOnlineState('session-mode');broadcastTargets();}
  function setSessionMode(mode){if(!['table-free','guided'].includes(mode))return false;if(mode===sessionMode())return true;if(connected){send({type:'session:set',mode,expectedRevision:modeRevision});return true;}state.encounter.rpgSessionMode=mode;saveState();renderTableSettings();return true;}
  const tableSettings=document.createElement('section');tableSettings.id='rpgTableSettings';tableSettings.className='rpg-table-settings';
  tableSettings.innerHTML='<div class="rpg-table-mode-row"><label>Mode <select data-session-mode><option value="table-free">Table libre</option><option value="guided">Guidé</option></select></label><small>Le MJ contrôle les tours</small></div><details class="rpg-mj-disclosure"><summary>Informations partagées <span>PV / CA</span></summary><div data-enemy-disclosure></div></details>';
