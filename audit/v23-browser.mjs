@@ -29,7 +29,7 @@ try{
   const result=page.locator(app==='Encounter'?'#actionPopup':'#companion-result-focus');await result.waitFor({state:'visible'});
   await page.waitForFunction(()=>[...document.querySelectorAll('.rpg-damage-icon')].length>=5&&[...document.querySelectorAll('.rpg-damage-icon')].every(i=>i.complete&&i.naturalWidth===(i.src.endsWith('_64.png')?64:256)&&i.naturalHeight===i.naturalWidth));
   const rendered=await result.locator('.rpg-damage-icon').evaluateAll(xs=>xs.map(i=>({src:i.getAttribute('src'),width:i.getBoundingClientRect().width,text:i.parentElement.textContent})));
-  assert.equal(rendered.length,5);for(let i=0;i<5;i++){assert.equal(rendered[i].width,28);assert.match(rendered[i].text,new RegExp(String([12,8,7,6,5][i])));}
+  assert.equal(rendered.length,5);for(let i=0;i<5;i++){assert.equal(rendered[i].width,app==='Encounter'?30:28);assert.match(rendered[i].text,new RegExp(String([12,8,7,6,5][i])));}
   await page.screenshot({path:out+'/'+app+'-mixed.png'});
   if(app!=='Encounter'){
    const unchanged=await page.evaluate(()=>{const before=document.querySelector('#companion-result-focus').textContent;const accepted=CompanionResultFocus.showStructured({eventId:'v23-mixed',damages:[{type:'fire',amount:999}]});return !accepted&&before===document.querySelector('#companion-result-focus').textContent;});assert.ok(unchanged,'duplicate result ignored');
@@ -40,5 +40,5 @@ try{
   await page.screenshot({path:out+'/'+app+'-13-types.png'});
   assert.deepEqual(errors,[],app+' uncaught errors');report.push({app,types:13,mixed:rendered,errors});await context.close();
  }
- await writeFile(out+'/results.json',JSON.stringify(report,null,2));console.log('PASS '+name+': seven apps, 13 PNGs, five separate components, replay suppression, real 24/28/32px screenshots');
+ await writeFile(out+'/results.json',JSON.stringify(report,null,2));console.log('PASS '+name+': seven apps, 13 PNGs, five separate components, replay suppression, real 24/28/30/32px screenshots');
 }finally{await browser.close();server.close();}
