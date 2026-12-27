@@ -9,7 +9,7 @@ const ASSETS=[
  './rpg-reaction-authority.js?v=hex-armor-20261009-1',
  './rpg-nans-authority.js?v=nans-20261008-1',
  './rpg-kentaro-armor-rules.js?v=20261009-1',
- './rpg-connect-mj.js?v=24-igor',
+ './rpg-connect-mj.js?v=24-igor-damage-size',
  './mj-panels.js?v=v13-lot3-20261109',
  './rpg-samoth-perception.js?v=perception-20261009-1',
 
@@ -85,7 +85,7 @@ const ASSETS=[
 
   './',
   './index.html',
- './encounter-v13-results.js?v=v23-damage-20261114',
+ './encounter-v13-results.js?v=v24-damage-size',
  './encounter-v13-free-actions.js?v=v13-lot2-20261109',
  './encounter-v13-results.css?v=v24-damage-size',
  './encounter-v13-lot4.js?v=v13-lot4-20261110',
@@ -99,7 +99,7 @@ const ASSETS=[
   './table.js?v=v15-indexeddb-20261111',
   './rpg-connect-mj.css?v=encounter-ux-20261108',
   './rpg-brack-authority.js?v=20261014-lot4-final',
-  './rpg-connect-mj.js?v=24-igor',
+  './rpg-connect-mj.js?v=24-igor-damage-size',
   './rpg-condition-rolls.js?v=brack-20261009-1',
   './rpg-health-authority.js?v=kentaro-20261008',
   './rpg-summon-authority.js?v=samoth-effects-1',
