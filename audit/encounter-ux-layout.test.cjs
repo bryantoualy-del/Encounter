@@ -30,7 +30,7 @@ test('PWA header remains unblurred and assets share version',()=>{
  }
  assert.match(sw,/const CACHE='encounter-v24-[a-z0-9-]+';/);
  for(const asset of ['encounter-v13-results.js','encounter-v13-results.css']){
-   const ref=asset+'?v='+('v23-damage-20261114');
+   const ref=asset+'?v='+('v24-damage-size');
    assert.ok(html.includes(ref),ref+' missing in HTML');
    assert.ok(sw.includes(ref),ref+' missing in cache');
  }
